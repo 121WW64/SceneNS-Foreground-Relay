@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.0
+
+- 前台包名增加合法性校验；
+- 拒绝中文、空格、路径等非包名字符串；
+- 非法前台不注入 Scene，并写日志 `ignore invalid foreground=...`；
+- 其余 root 检测、保存反馈、间隔设置不变。
+
 ## v1.3.0
 
 - 保存前执行 `su -c id` 检测 root；

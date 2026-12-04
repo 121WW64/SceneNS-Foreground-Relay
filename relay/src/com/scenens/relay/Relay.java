@@ -72,6 +72,10 @@ public final class Relay extends XposedModule {
                             log(4, "SceneNS", "interval=" + interval);
                         }
                         String pkg = readFirst();
+                        if (pkg != null && pkg.length() > 0 && !isValidPackage(pkg)) {
+                            log(5, "SceneNS", "ignore invalid foreground=" + pkg);
+                            pkg = null;
+                        }
                         if (pkg != null && pkg.length() > 0) {
                             Object current = au0j.get(null);
                             if (!pkg.equals(current)) {
@@ -106,6 +110,10 @@ public final class Relay extends XposedModule {
         }, "SceneNSForegroundRelay");
         t.setDaemon(true);
         t.start();
+    }
+
+    private static boolean isValidPackage(String pkg) {
+        return pkg.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
     }
 
     private float readInterval() {
