@@ -1,6 +1,6 @@
 # SceneNS Foreground Relay
 
-SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把模块接收到的前台包名注入 Scene。
+SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把外部写入的前台包名注入 Scene。
 
 它不依赖具体 root 管理器：只要设备运行 **LSPosed**，在 Magisk、KernelSU、SukiSU、APatch 等环境下都可以使用。
 
