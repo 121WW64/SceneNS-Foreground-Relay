@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.5.0
+
+- hook `WindowManagerGlobal.addView`，捕获 Scene 的 `BadTokenException`；
+- 避免 Scene 浮动进程窗口 token 无效时 FATAL；
+- 移除 `SceneNS` 前台注入日志；
+- 保留前台包名校验、root 保存反馈和间隔设置。
+
 ## v1.4.0
 
 - 前台包名增加合法性校验；

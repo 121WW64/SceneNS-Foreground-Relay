@@ -1,9 +1,11 @@
 package com.scenens.relay;
 
+import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.WindowManager;
 import android.os.Handler;
 import android.os.Looper;
 import io.github.libxposed.api.XposedModuleInterface;
@@ -26,6 +28,7 @@ public final class Relay extends XposedModule {
     public void onPackageReady(XposedModuleInterface.PackageReadyParam param) {
         if (param == null || !SCENE.equals(param.getPackageName()) || !param.isFirstPackage()) return;
         final ClassLoader cl = param.getClassLoader();
+        installWindowGuard(cl);
         Thread t = new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -49,8 +52,7 @@ public final class Relay extends XposedModule {
                             u41e.setAccessible(true);
                             u41d.setAccessible(true);
                         }
-                    } catch (Throwable e) {
-                        log(5, "SceneNS", "u41 not ready: " + e);
+                    } catch (Throwable ignored) {
                     }
                     Class<?> ff0 = Class.forName("a.ff0", false, cl);
                     Field ff0lField = ff0.getDeclaredField("l");
@@ -63,17 +65,14 @@ public final class Relay extends XposedModule {
                     final Object finalU41c = u41c;
                     final Field finalU41e = u41e;
                     final Field finalU41d = u41d;
-                    log(4, "SceneNS", "relay ready");
                     float lastInterval = -1f;
                     while (true) {
                         float interval = readInterval();
                         if (interval != lastInterval) {
                             lastInterval = interval;
-                            log(4, "SceneNS", "interval=" + interval);
                         }
                         String pkg = readFirst();
                         if (pkg != null && pkg.length() > 0 && !isValidPackage(pkg)) {
-                            log(5, "SceneNS", "ignore invalid foreground=" + pkg);
                             pkg = null;
                         }
                         if (pkg != null && pkg.length() > 0) {
@@ -90,9 +89,7 @@ public final class Relay extends XposedModule {
                                                 finalU41d.set(finalU41c, "");
                                             }
                                             dispatch.invoke(null, ff0l, null);
-                                            log(4, "SceneNS", "foreground=" + value);
-                                        } catch (Throwable e) {
-                                            log(6, "SceneNS", "inject error", e);
+                                                    } catch (Throwable ignored) {
                                         }
                                     }
                                 });
@@ -103,13 +100,35 @@ public final class Relay extends XposedModule {
                         if (delay > 3600000L) delay = 3600000L;
                         Thread.sleep(delay);
                     }
-                } catch (Throwable e) {
-                    log(6, "SceneNS", "relay error", e);
+                } catch (Throwable ignored) {
                 }
             }
         }, "SceneNSForegroundRelay");
         t.setDaemon(true);
         t.start();
+    }
+
+    private void installWindowGuard(final ClassLoader cl) {
+        try {
+            Class<?> wmg = Class.forName("android.view.WindowManagerGlobal", false, cl);
+            for (final Method method : wmg.getDeclaredMethods()) {
+                if (!"addView".equals(method.getName())) continue;
+                method.setAccessible(true);
+                hook(method).intercept(new XposedInterface.Hooker() {
+                    @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                        try {
+                            return chain.proceed();
+                        } catch (Throwable t) {
+                            if (t instanceof WindowManager.BadTokenException) {
+                                return null;
+                            }
+                            throw t;
+                        }
+                    }
+                });
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private static boolean isValidPackage(String pkg) {

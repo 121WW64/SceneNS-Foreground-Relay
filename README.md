@@ -1,6 +1,6 @@
 # SceneNS Foreground Relay
 
-当前版本：**v1.4.0**
+当前版本：**v1.5.0**
 
 SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把外部写入的前台包名注入 Scene。
 
@@ -103,6 +103,25 @@ com.example.app
 
 的包名。包含中文、空格、路径分隔符或不符合 Android 包名规则的字符串会被忽略，不会注入 Scene。
 
+## 崩溃保护
+
+Scene 的浮动进程窗口可能在 `WindowManagerGlobal.addView` 时抛出：
+
+```text
+WindowManager$BadTokenException
+Unable to add window -- token null is not valid
+```
+
+helper 在 Scene 进程内 hook `WindowManagerGlobal.addView`，捕获该异常并跳过浮动窗口，不让 Scene FATAL。
+
+## 隐蔽性
+
+- 不输出 `SceneNS` 前台注入日志；
+- 只在包名变化时注入；
+- helper 不执行 `dumpsys`，只读取本地前台文件；
+- 间隔配置只在保存时调用一次 `su`；
+- helper 包名仍会出现在 PackageManager 中，完全无 APK 需要后续 Zygisk native 方案。
+
 ## 实现
 
 - 使用 **libxposed API 101**；
@@ -125,6 +144,7 @@ com.example.app
 
 ## 版本
 
+- v1.5.0：为 Scene 的 `BadTokenException` 增加窗口添加保护；移除前台注入日志以降低可见性。
 - v1.4.0：前台包名增加合法性校验，拒绝“软件逆向”等非包名字符串。
 - v1.3.0：保存时检测 root，并增加成功/失败提示。
 - v1.2.1：补充模块依赖说明与 root 保存说明。
