@@ -1,5 +1,7 @@
 # SceneNS Foreground Relay
 
+当前版本：**v1.1.0**
+
 SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把外部写入的前台包名注入 Scene。
 
 它不依赖具体 root 管理器：只要设备运行 **LSPosed**，在 Magisk、KernelSU、SukiSU、APatch 等环境下都可以使用。
@@ -31,6 +33,17 @@ com.levelinfinite.sgameGlobal
 
 前台来源由外部生产者负责；本 LSPosed 模块只负责把包名注入 Scene。
 
+## 设置界面
+
+安装后打开 **SceneNS 前台转接设置**：
+
+- 输入框：设置每隔多少秒把当前前台包名发送给 Scene；
+- 默认：**0.5 秒**；
+- **恢复默认**：恢复 0.5 秒并保存；
+- **保存**：校验 0.1–3600 秒并保存。
+
+设置通过模块自身 SharedPreferences 保存，LSPosed helper 通过 `getRemotePreferences("scenens")` 读取。
+
 ## 安装
 
 1. 安装 LSPosed；
@@ -56,7 +69,13 @@ com.levelinfinite.sgameGlobal
   a.ff0
   ```
 - 延迟到 Scene 上下文初始化后注入；
-- 注入和事件分发切到主线程。
+- 注入和事件分发切到主线程；
+- 发送间隔从设置界面读取，默认 0.5 秒。
+
+## 版本
+
+- v1.1.0：新增设置界面，可修改发送间隔，默认 0.5 秒，支持恢复默认和保存。
+- v1.0.0：基础前台注入。
 
 ## 构建
 

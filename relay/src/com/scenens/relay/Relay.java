@@ -1,6 +1,7 @@
 package com.scenens.relay;
 
 import io.github.libxposed.api.XposedModule;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import io.github.libxposed.api.XposedModuleInterface;
@@ -62,6 +63,7 @@ public final class Relay extends XposedModule {
                     final Field finalU41d = u41d;
                     log(4, "SceneNS", "relay ready");
                     while (true) {
+                        float interval = readInterval();
                         String pkg = readFirst();
                         if (pkg != null && pkg.length() > 0) {
                             Object current = au0j.get(null);
@@ -85,7 +87,10 @@ public final class Relay extends XposedModule {
                                 });
                             }
                         }
-                        Thread.sleep(500L);
+                        long delay = (long) (interval * 1000f);
+                        if (delay < 100L) delay = 100L;
+                        if (delay > 3600000L) delay = 3600000L;
+                        Thread.sleep(delay);
                     }
                 } catch (Throwable e) {
                     log(6, "SceneNS", "relay error", e);
@@ -94,6 +99,20 @@ public final class Relay extends XposedModule {
         }, "SceneNSForegroundRelay");
         t.setDaemon(true);
         t.start();
+    }
+
+    private float readInterval() {
+        try {
+            SharedPreferences prefs = getRemotePreferences("scenens");
+            if (prefs != null) {
+                float value = prefs.getFloat("interval_seconds", 0.5f);
+                if (value < 0.1f) value = 0.1f;
+                if (value > 3600f) value = 3600f;
+                return value;
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0.5f;
     }
 
     private static String readFirst() {
