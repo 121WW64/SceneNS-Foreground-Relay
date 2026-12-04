@@ -1,104 +1,64 @@
 # SceneNS Foreground Relay
 
-SceneNS 私有挂载隔离 + LSPosed 前台信息转接。
+SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把模块接收到的前台包名注入 Scene。
 
-这是一个面向 **KernelSU / SukiSU** 的模块，用于在不修改原始 system 分区、不新增 SELinux 策略的前提下，把当前前台包名转接给 Scene，使 Scene 在不接收无障碍前台事件时仍能识别游戏和检测软件。
+它不依赖具体 root 管理器：只要设备运行 **LSPosed**，在 Magisk、KernelSU、SukiSU、APatch 等环境下都可以使用。
 
-模块同时保留 SceneNS 的 NoMount VFS 能力、Scene root shell、WebUI、桌面背景和开机自动拉起 Scene。
+## 功能
 
-## 组成
+- 在 Scene 应用进程内读取前台包名；
+- 设置 Scene 内部前台状态 `a.au0.j`；
+- 触发 `APP_SWITCH` 事件；
+- 不修改 Scene APK；
+- 不依赖无障碍窗口事件；
+- 无桌面图标；
+- 只对 Scene 作用域启用。
+
+## 输入约定
+
+模块读取以下文件中的当前前台包名：
 
 ```text
-module/                     KernelSU 模块
-├── module.prop
-├── service.sh
-├── post-fs-data.sh
-├── rules.conf
-├── bin/scene-ns             Scene root shell helper
-├── bin/SceneForegroundRelay.apk
-└── webroot/                 WebUI
-
-relay/                      LSPosed helper 源码
-├── src/com/scenens/relay/Relay.java
-├── AndroidManifest.xml
-├── META-INF/xposed/
-
-scene-ns/                   scene-ns 源码
-scripts/                    build helper
+/data/user/0/com.omarea.vtools/files/foreground
+/data/local/tmp/scenens_foreground
 ```
 
-## 依赖
+文件内容为一行包名，例如：
 
-- KernelSU / SukiSU
-- **NoMount v2.3.1+**：自 SceneNS v2.0.0 起依赖
-- **LSPosed**：前台转接 helper 必需
-- SUSFS：可选，用于增强路径隐藏
+```text
+com.levelinfinite.sgameGlobal
+```
 
-## 前置
+前台来源由外部生产者负责；本 LSPosed 模块只负责把包名注入 Scene。
 
-1. 先安装 **NoMount v2.3.1+**。
-2. 刷入本模块。
-3. 模块会自动安装 `com.scenens.foreground`。
-4. 打开 LSPosed，启用 **SceneNS 前台转接**，作用域勾选 **Scene**（`com.omarea.vtools`）。
+## 安装
+
+1. 安装 LSPosed；
+2. 安装 `SceneForegroundRelay.apk`；
+3. 在 LSPosed 中启用 **SceneNS 前台转接**；
+4. 作用域勾选 **Scene**（`com.omarea.vtools`）；
 5. 重启设备，或强制停止 Scene 后重新打开。
 
-## 前台转接原理
+## 实现
 
-```text
-dumpsys activity activities
-        ↓
-service.sh 提取当前前台包名
-        ↓
-/data/user/0/com.omarea.vtools/files/foreground
-        ↓
-com.scenens.foreground（LSPosed helper）
-        ↓
-设置 a.au0.j / a.u41.c
-        ↓
-触发 a.ye0.a(a.ff0.l, ...)  APP_SWITCH
-```
-
-因此不依赖 `AccessibilitySceneMode` 是否收到 `TYPE_WINDOW_STATE_CHANGED`。
-
-helper 使用 **libxposed API 101**，入口为：
-
-```text
-META-INF/xposed/java_init.list
-META-INF/xposed/module.prop
-META-INF/xposed/scope.list
-```
-
-不是旧的 `assets/xposed_init`。旧入口在新 LSPosed 上会出现 `AbstractMethodError`。
-
-## 隐秘性
-
-当前实现：
-
-- 不修改原始 `/system` 分区；
-- 不创建 overlay；
-- 不创建 loop；
-- 不创建 bind mount；
-- 不新增 SELinux 策略；
-- helper 无桌面图标；
-- helper 只对 Scene 作用域启用；
-- NoMount 只做 VFS 路径重定向。
-
-限制：
-
-- `com.scenens.foreground` 仍会出现在 PackageManager 包列表中；
-- 严格“纯模块、无 APK”需要改成 Zygisk native 注入；
-- helper 与 Scene N1 2026.11 的混淆类名绑定，Scene 大版本更新后需要重新核对 `a.au0`、`a.u41`、`a.ye0`、`a.ff0`。
+- 使用 **libxposed API 101**；
+- 入口：
+  ```text
+  META-INF/xposed/java_init.list
+  META-INF/xposed/module.prop
+  META-INF/xposed/scope.list
+  ```
+- 反射访问 Scene N1 2026.11 的：
+  ```text
+  a.au0
+  a.u41
+  a.ye0
+  a.ff0
+  ```
+- 延迟到 Scene 上下文初始化后注入；
+- 注入和事件分发切到主线程。
 
 ## 构建
-
-### 模块 zip
-
-```sh
-./build.sh
-# 生成 SceneNS-v3.1.2.zip
-```
-
-### LSPosed helper
 
 ```sh
 cd relay
@@ -115,10 +75,10 @@ cd relay
 - `apksigner`
 - libxposed API 101 AAR
 
-helper APK 会复制到：
+输出：
 
 ```text
-module/bin/SceneForegroundRelay.apk
+relay/SceneForegroundRelay.apk
 ```
 
 ## 验证
@@ -136,19 +96,18 @@ relay ready
 foreground=<当前前台包名>
 ```
 
-WebUI 的“前台转接”卡片也会显示 helper 是否安装及当前前台包名。
+## 限制
+
+- 依赖 LSPosed；
+- Scene 版本更新后混淆类名可能变化；
+- 需要外部生产者写入前台包名；
+- `com.scenens.foreground` 会出现在 PackageManager 包列表中；
+- 严格无 APK 的方案需要 Zygisk native 注入。
 
 ## 回滚
 
 ```sh
 pm uninstall com.scenens.foreground
-ksud module uninstall scene_ns
-rm -rf /data/adb/systemrw
-rm -f /data/user/0/com.omarea.vtools/files/foreground
-reboot
 ```
 
-## 说明
-
-本项目不修改 Scene APK，不重新分发 Scene APK，不修改原始 system 分区，不新增 SELinux 策略。  
-前台转接 helper 只作用于 Scene 作用域。
+然后在 LSPosed 中关闭本模块作用域。

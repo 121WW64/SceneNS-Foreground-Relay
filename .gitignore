@@ -1,10 +1,9 @@
 *.zip
-*.apk
 *.jar
 *.aar
 *.keystore
 *.log
 out/
-classes/
 build/
-!module/bin/SceneForegroundRelay.apk
+*.apk
+!relay/SceneForegroundRelay.apk
