@@ -1,6 +1,6 @@
 # SceneNS Foreground Relay
 
-当前版本：**v1.1.0**
+当前版本：**v1.2.0**
 
 SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把外部写入的前台包名注入 Scene。
 
@@ -42,7 +42,7 @@ com.levelinfinite.sgameGlobal
 - **恢复默认**：恢复 0.5 秒并保存；
 - **保存**：校验 0.1–3600 秒并保存。
 
-设置通过模块自身 SharedPreferences 保存，LSPosed helper 通过 `getRemotePreferences("scenens")` 读取。
+设置会写入 `/data/local/tmp/scenens_interval`，helper 直接读取该文件；保存时需要 root 授权。
 
 ## 安装
 
@@ -74,7 +74,8 @@ com.levelinfinite.sgameGlobal
 
 ## 版本
 
-- v1.1.0：新增设置界面，可修改发送间隔，默认 0.5 秒，支持恢复默认和保存。
+- v1.2.0：修复发送间隔与设置保存；设置界面支持修改发送间隔，默认 0.5 秒。
+- v1.1.0：新增设置界面。
 - v1.0.0：基础前台注入。
 
 ## 构建

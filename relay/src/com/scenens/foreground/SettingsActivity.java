@@ -121,6 +121,11 @@ public final class SettingsActivity extends Activity {
 
     private void save(float value) {
         prefs.edit().putFloat(KEY_INTERVAL, value).apply();
+        try {
+            String cmd = "echo " + value + " > /data/local/tmp/scenens_interval; chmod 0644 /data/local/tmp/scenens_interval";
+            Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
+        } catch (Throwable ignored) {
+        }
     }
 
     private void toast(String text) {

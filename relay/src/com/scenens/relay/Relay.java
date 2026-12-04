@@ -1,7 +1,9 @@
 package com.scenens.relay;
 
 import io.github.libxposed.api.XposedModule;
-import android.content.SharedPreferences;
+import android.content.Context;
+import android.net.Uri;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import io.github.libxposed.api.XposedModuleInterface;
@@ -62,8 +64,13 @@ public final class Relay extends XposedModule {
                     final Field finalU41e = u41e;
                     final Field finalU41d = u41d;
                     log(4, "SceneNS", "relay ready");
+                    float lastInterval = -1f;
                     while (true) {
                         float interval = readInterval();
+                        if (interval != lastInterval) {
+                            lastInterval = interval;
+                            log(4, "SceneNS", "interval=" + interval);
+                        }
                         String pkg = readFirst();
                         if (pkg != null && pkg.length() > 0) {
                             Object current = au0j.get(null);
@@ -102,17 +109,44 @@ public final class Relay extends XposedModule {
     }
 
     private float readInterval() {
+        float fileValue = readIntervalFile();
+        if (fileValue > 0f) return fileValue;
         try {
-            SharedPreferences prefs = getRemotePreferences("scenens");
-            if (prefs != null) {
-                float value = prefs.getFloat("interval_seconds", 0.5f);
-                if (value < 0.1f) value = 0.1f;
-                if (value > 3600f) value = 3600f;
-                return value;
+            Object app = Class.forName("android.app.ActivityThread")
+                .getMethod("currentApplication").invoke(null);
+            if (app instanceof Context) {
+                Bundle result = ((Context) app).getContentResolver().call(
+                    Uri.parse("content://com.scenens.foreground.config"),
+                    "interval", null, null);
+                if (result != null) {
+                    float value = result.getFloat("interval", 0.5f);
+                    if (value < 0.1f) value = 0.1f;
+                    if (value > 3600f) value = 3600f;
+                    return value;
+                }
             }
         } catch (Throwable ignored) {
         }
         return 0.5f;
+    }
+
+    private float readIntervalFile() {
+        try {
+            File f = new File("/data/local/tmp/scenens_interval");
+            if (!f.isFile()) return -1f;
+            FileInputStream in = new FileInputStream(f);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[64];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+            float value = Float.parseFloat(out.toString("UTF-8").trim());
+            if (value < 0.1f) value = 0.1f;
+            if (value > 3600f) value = 3600f;
+            return value;
+        } catch (Throwable ignored) {
+        }
+        return -1f;
     }
 
     private static String readFirst() {
