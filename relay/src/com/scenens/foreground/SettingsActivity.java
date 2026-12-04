@@ -13,13 +13,18 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 
 public final class SettingsActivity extends Activity {
     private static final String PREFS = "scenens";
     private static final String KEY_INTERVAL = "interval_seconds";
     private static final float DEFAULT_INTERVAL = 0.5f;
     private EditText input;
+    private Button resetButton;
+    private Button saveButton;
     private SharedPreferences prefs;
 
     @Override
@@ -71,18 +76,16 @@ public final class SettingsActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(0, dp(22), 0, 0);
 
-        Button reset = new Button(this);
-        reset.setText("恢复默认");
-        reset.setAllCaps(false);
-        reset.setOnClickListener(new View.OnClickListener() {
+        resetButton = new Button(this);
+        resetButton.setText("恢复默认");
+        resetButton.setAllCaps(false);
+        resetButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                input.setText(String.format(Locale.US, "%.1f", DEFAULT_INTERVAL));
-                save(DEFAULT_INTERVAL);
-                toast("已恢复默认 0.5 秒");
+                applyInterval(DEFAULT_INTERVAL, true);
             }
         });
 
-        Button saveButton = new Button(this);
+        saveButton = new Button(this);
         saveButton.setText("保存");
         saveButton.setAllCaps(false);
         saveButton.setOnClickListener(new View.OnClickListener() {
@@ -99,18 +102,16 @@ public final class SettingsActivity extends Activity {
                     toast("范围：0.1 到 3600 秒");
                     return;
                 }
-                input.setText(String.format(Locale.US, "%.1f", value));
-                save(value);
-                toast("已保存：" + String.format(Locale.US, "%.1f", value) + " 秒");
+                applyInterval(value, false);
             }
         });
 
-        actions.addView(reset, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        actions.addView(resetButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         actions.addView(saveButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(actions);
 
         TextView foot = new TextView(this);
-        foot.setText("该设置只影响前台包名注入频率，不修改 Scene APK。");
+        foot.setText("保存时会检测 root；成功或失败都会提示。该设置不修改 Scene APK。");
         foot.setTextColor(Color.rgb(120, 132, 148));
         foot.setTextSize(12);
         foot.setPadding(0, dp(18), 0, 0);
@@ -119,13 +120,68 @@ public final class SettingsActivity extends Activity {
         setContentView(root);
     }
 
-    private void save(float value) {
-        prefs.edit().putFloat(KEY_INTERVAL, value).apply();
-        try {
-            String cmd = "echo " + value + " > /data/local/tmp/scenens_interval; chmod 0644 /data/local/tmp/scenens_interval";
-            Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
-        } catch (Throwable ignored) {
+    private void applyInterval(final float value, final boolean isReset) {
+        final String formatted = String.format(Locale.US, "%.1f", value);
+        saveButton.setEnabled(false);
+        resetButton.setEnabled(false);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String error = null;
+                try {
+                    RootResult check = runSu("id");
+                    if (!check.ok || !check.output.contains("uid=0")) {
+                        error = "未检测到 root 权限";
+                    } else {
+                        String cmd = "printf '%s\\n' '" + formatted
+                            + "' > /data/local/tmp/scenens_interval"
+                            + " && chmod 0644 /data/local/tmp/scenens_interval";
+                        RootResult write = runSu(cmd);
+                        if (!write.ok) {
+                            error = "root 已授权，但写入配置文件失败";
+                        }
+                    }
+                } catch (Throwable e) {
+                    error = "root 执行失败";
+                }
+                final String finalError = error;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        saveButton.setEnabled(true);
+                        resetButton.setEnabled(true);
+                        if (finalError != null) {
+                            toast("保存失败：" + finalError);
+                            return;
+                        }
+                        prefs.edit().putFloat(KEY_INTERVAL, value).apply();
+                        input.setText(formatted);
+                        if (isReset) {
+                            toast("已恢复默认 0.5 秒");
+                        } else {
+                            toast("保存成功：" + formatted + " 秒");
+                        }
+                    }
+                });
+            }
+        }, "SceneNS-Save").start();
+    }
+
+    private RootResult runSu(String command) throws Exception {
+        Process process = new ProcessBuilder("su", "-c", command)
+            .redirectErrorStream(true)
+            .start();
+        boolean finished = process.waitFor(8, TimeUnit.SECONDS);
+        if (!finished) {
+            process.destroy();
+            return new RootResult(false, "timeout");
         }
+        BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), "UTF-8"));
+        StringBuilder output = new StringBuilder();
+        String line;
+        while ((line = reader.readLine()) != null) {
+            output.append(line).append('\n');
+        }
+        reader.close();
+        return new RootResult(process.exitValue() == 0, output.toString());
     }
 
     private void toast(String text) {
@@ -134,5 +190,15 @@ public final class SettingsActivity extends Activity {
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private static final class RootResult {
+        final boolean ok;
+        final String output;
+
+        RootResult(boolean ok, String output) {
+            this.ok = ok;
+            this.output = output;
+        }
     }
 }

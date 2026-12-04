@@ -1,6 +1,6 @@
 # SceneNS Foreground Relay
 
-当前版本：**v1.2.1**
+当前版本：**v1.3.0**
 
 SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把外部写入的前台包名注入 Scene。
 
@@ -12,6 +12,26 @@ SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把外部写入的
   https://github.com/121WW64/SceneNS-NoMount
 - **LSPosed**：运行本 helper；
 - **root**：仅用于把设置写入 `/data/local/tmp/scenens_interval`。
+
+### 保存时的 root 检测
+
+点击保存或恢复默认时，会先执行：
+
+```sh
+su -c id
+```
+
+确认输出包含：
+
+```text
+uid=0
+```
+
+然后才会写入 `/data/local/tmp/scenens_interval`。
+
+- 成功：提示“保存成功：X 秒”或“已恢复默认 0.5 秒”；
+- 无 root：提示“保存失败：未检测到 root 权限”；
+- root 已授权但写入失败：提示“保存失败：root 已授权，但写入配置文件失败”。
 
 ### 保存为什么需要 root
 
@@ -95,6 +115,7 @@ com.levelinfinite.sgameGlobal
 
 ## 版本
 
+- v1.3.0：保存时检测 root，并增加成功/失败提示。
 - v1.2.1：补充模块依赖说明与 root 保存说明。
 - v1.2.0：修复发送间隔与设置保存；设置界面支持修改发送间隔，默认 0.5 秒。
 - v1.1.0：新增设置界面。
