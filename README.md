@@ -1,10 +1,31 @@
 # SceneNS Foreground Relay
 
-当前版本：**v1.2.0**
+当前版本：**v1.2.1**
 
 SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把外部写入的前台包名注入 Scene。
 
 它不依赖具体 root 管理器：只要设备运行 **LSPosed**，在 Magisk、KernelSU、SukiSU、APatch 等环境下都可以使用。
+
+## 依赖
+
+- **SceneNS NoMount v3.1.3+**：负责生产当前前台包名文件；  
+  https://github.com/121WW64/SceneNS-NoMount
+- **LSPosed**：运行本 helper；
+- **root**：仅用于把设置写入 `/data/local/tmp/scenens_interval`。
+
+### 保存为什么需要 root
+
+设置文件位于：
+
+```text
+/data/local/tmp/scenens_interval
+```
+
+该目录属于 Android shell/tmp 区域，普通 App UID 不能直接写入。
+因此“保存”会调用 `su -c` 写入文件并设置 `0644`，让 Scene 进程可以读取。
+
+root 只用于保存这个间隔配置，不用于前台注入本身。
+如果拒绝 root 授权，保存不会更新实际间隔，helper 继续使用默认 0.5 秒。
 
 ## 功能
 
@@ -74,6 +95,7 @@ com.levelinfinite.sgameGlobal
 
 ## 版本
 
+- v1.2.1：补充模块依赖说明与 root 保存说明。
 - v1.2.0：修复发送间隔与设置保存；设置界面支持修改发送间隔，默认 0.5 秒。
 - v1.1.0：新增设置界面。
 - v1.0.0：基础前台注入。

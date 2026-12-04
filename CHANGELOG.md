@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.1
+
+- README 增加对 SceneNS NoMount v3.1.3+ 的依赖说明；
+- 说明保存设置为什么需要 root；
+- 明确 root 只用于写入 `/data/local/tmp/scenens_interval`，不用于前台注入；
+- 运行逻辑与 v1.2.0 相同。
+
 ## v1.2.0
 
 - 修复发送间隔与实际不一致；
