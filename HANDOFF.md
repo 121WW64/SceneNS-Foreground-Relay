@@ -1,4 +1,8 @@
-# SceneNS v3.1.2 完整交接报告
+# SceneNS Foreground Relay v3.1.2 完整交接报告
+
+- 新项目：https://github.com/121WW64/SceneNS-Foreground-Relay
+- Release：https://github.com/121WW64/SceneNS-Foreground-Relay/releases/tag/v3.1.2
+- 下载：https://github.com/121WW64/SceneNS-Foreground-Relay/releases/download/v3.1.2/SceneNS-v3.1.2.zip
 
 > 本版本按用户要求**未上传 GitHub**。  
 > 本报告对应本地构建 `SceneNS-v3.1.2.zip`。
@@ -22,7 +26,7 @@ v3.1.2 增加一条**前台信息转接链路**：
 ### 本地仓库
 
 ```text
-/workspace/SceneNS-Mount
+/workspace/SceneNS-Foreground-Relay
 ```
 
 当前本地提交：
@@ -36,7 +40,7 @@ a0d1dd4  SceneNS v3.1.1: WebUI performance and transparent nav
 ### 模块包
 
 ```text
-/workspace/SceneNS-Mount/SceneNS-v3.1.2.zip
+/workspace/SceneNS-Foreground-Relay/SceneNS-v3.1.2.zip
 ```
 
 设备副本：
@@ -104,7 +108,7 @@ com.scenens.foreground
 APK：
 
 ```text
-/workspace/SceneNS-Mount/module/bin/SceneForegroundRelay.apk
+/workspace/SceneNS-Foreground-Relay/module/bin/SceneForegroundRelay.apk
 ```
 
 源码目录：
@@ -205,7 +209,7 @@ LSPosed 仍需用户在管理器中确认启用；当前设备已启用。
 ### 模块构建
 
 ```sh
-cd /workspace/SceneNS-Mount
+cd /workspace/SceneNS-Foreground-Relay
 ./build.sh
 ```
 
