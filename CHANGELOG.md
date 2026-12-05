@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.7.0
+
+- 设置改存应用自己的 SharedPreferences；
+- 保存/恢复默认不再执行 `su`，不需要 root；
+- 模块 v3.1.5 负责同步设置到 Scene；
+- 界面提示保存结果。
+
 ## v1.6.2
 
 - hook `AccessibilityServiceInfo.getId()`，空值返回 Scene 服务 ID；

@@ -13,10 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.util.Locale;
-import java.util.concurrent.TimeUnit;
 
 public final class SettingsActivity extends Activity {
     private static final String PREFS = "scenens";
@@ -111,7 +108,7 @@ public final class SettingsActivity extends Activity {
         root.addView(actions);
 
         TextView foot = new TextView(this);
-        foot.setText("保存时会检测 root；成功或失败都会提示。该设置不修改 Scene APK。");
+        foot.setText("保存到本应用，模块会同步给 Scene；不需要 root。");
         foot.setTextColor(Color.rgb(120, 132, 148));
         foot.setTextSize(12);
         foot.setPadding(0, dp(18), 0, 0);
@@ -121,67 +118,14 @@ public final class SettingsActivity extends Activity {
     }
 
     private void applyInterval(final float value, final boolean isReset) {
-        final String formatted = String.format(Locale.US, "%.1f", value);
-        saveButton.setEnabled(false);
-        resetButton.setEnabled(false);
-        new Thread(new Runnable() {
-            @Override public void run() {
-                String error = null;
-                try {
-                    RootResult check = runSu("id");
-                    if (!check.ok || !check.output.contains("uid=0")) {
-                        error = "未检测到 root 权限";
-                    } else {
-                        String cmd = "printf '%s\\n' '" + formatted
-                            + "' > /data/local/tmp/scenens_interval"
-                            + " && chmod 0644 /data/local/tmp/scenens_interval";
-                        RootResult write = runSu(cmd);
-                        if (!write.ok) {
-                            error = "root 已授权，但写入配置文件失败";
-                        }
-                    }
-                } catch (Throwable e) {
-                    error = "root 执行失败";
-                }
-                final String finalError = error;
-                runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        saveButton.setEnabled(true);
-                        resetButton.setEnabled(true);
-                        if (finalError != null) {
-                            toast("保存失败：" + finalError);
-                            return;
-                        }
-                        prefs.edit().putFloat(KEY_INTERVAL, value).apply();
-                        input.setText(formatted);
-                        if (isReset) {
-                            toast("已恢复默认 0.5 秒");
-                        } else {
-                            toast("保存成功：" + formatted + " 秒");
-                        }
-                    }
-                });
-            }
-        }, "SceneNS-Save").start();
-    }
-
-    private RootResult runSu(String command) throws Exception {
-        Process process = new ProcessBuilder("su", "-c", command)
-            .redirectErrorStream(true)
-            .start();
-        boolean finished = process.waitFor(8, TimeUnit.SECONDS);
-        if (!finished) {
-            process.destroy();
-            return new RootResult(false, "timeout");
+        String formatted = String.format(Locale.US, "%.1f", value);
+        prefs.edit().putFloat(KEY_INTERVAL, value).commit();
+        input.setText(formatted);
+        if (isReset) {
+            toast("已恢复默认 0.5 秒，模块会同步给 Scene");
+        } else {
+            toast("保存成功：" + formatted + " 秒，模块会同步给 Scene");
         }
-        BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), "UTF-8"));
-        StringBuilder output = new StringBuilder();
-        String line;
-        while ((line = reader.readLine()) != null) {
-            output.append(line).append('\n');
-        }
-        reader.close();
-        return new RootResult(process.exitValue() == 0, output.toString());
     }
 
     private void toast(String text) {
@@ -190,15 +134,5 @@ public final class SettingsActivity extends Activity {
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
-    }
-
-    private static final class RootResult {
-        final boolean ok;
-        final String output;
-
-        RootResult(boolean ok, String output) {
-            this.ok = ok;
-            this.output = output;
-        }
     }
 }

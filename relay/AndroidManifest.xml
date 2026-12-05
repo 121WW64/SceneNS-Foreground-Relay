@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.scenens.foreground"
-    android:versionCode="10"
-    android:versionName="1.6.2">
+    android:versionCode="11"
+    android:versionName="1.7.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <application
         android:label="SceneNS 前台转接"
@@ -11,6 +11,7 @@
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposeddescription" android:value="SceneNS 前台信息转接：把模块检测到的前台包名送给 Scene" />
         <meta-data android:name="xposedminversion" android:value="93" />
+        <meta-data android:name="xposedsharedprefs" android:value="true" />
 <activity
             android:name=".SettingsActivity"
             android:exported="true"
