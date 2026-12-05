@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.10.0
+
+- 新增 SettingsStore，统一管理开关、间隔和版本迁移；
+- 默认间隔 0.5 秒，范围 0.1–3600 秒；
+- 所有读写使用应用内部 SharedPreferences；
+- 开关默认关闭，写入使用同步 commit；
+- 不再读写模块文件或 /data/local/tmp 设置；
+- 修复 SharedPreferences SELinux 标签错误时写入静默失败的问题。
+
 ## v1.9.4
 
 - 无障碍开关只使用应用内部 SharedPreferences；

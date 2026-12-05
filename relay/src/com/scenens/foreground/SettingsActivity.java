@@ -2,7 +2,6 @@ package com.scenens.foreground;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.text.InputType;
@@ -21,21 +20,15 @@ import java.io.InputStreamReader;
 import java.util.Locale;
 
 public final class SettingsActivity extends Activity {
-    private static final String PREFS = "scenens";
-    private static final String KEY_INTERVAL = "interval_seconds";
-    private static final String KEY_FAKE_ACCESSIBILITY = "fake_accessibility";
-    private static final String KEY_RESTART_SCENE = "restart_scene";
-    private static final float DEFAULT_INTERVAL = 0.5f;
-
     private EditText input;
-    private SharedPreferences prefs;
+    private SettingsStore store;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        float saved = prefs.getFloat(KEY_INTERVAL, DEFAULT_INTERVAL);
-        boolean fakeSaved = prefs.getBoolean(KEY_FAKE_ACCESSIBILITY, false);
+        store = new SettingsStore(this);
+        float saved = store.getInterval();
+        boolean fakeSaved = store.isFakeAccessibilityEnabled();
 
         int pad = dp(22);
         LinearLayout root = new LinearLayout(this);
@@ -97,7 +90,7 @@ public final class SettingsActivity extends Activity {
         resetButton.setAllCaps(false);
         resetButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                applyInterval(DEFAULT_INTERVAL, true);
+                applyInterval(SettingsStore.DEFAULT_INTERVAL, true);
             }
         });
 
@@ -114,7 +107,7 @@ public final class SettingsActivity extends Activity {
                     toast("请输入有效数字");
                     return;
                 }
-                if (value < 0.1f || value > 3600f) {
+                if (value < SettingsStore.MIN_INTERVAL || value > SettingsStore.MAX_INTERVAL) {
                     toast("范围：0.1 到 3600 秒");
                     return;
                 }
@@ -132,9 +125,17 @@ public final class SettingsActivity extends Activity {
         fakeSwitch.setTextSize(14);
         fakeSwitch.setPadding(0, dp(24), 0, dp(4));
         fakeSwitch.setChecked(fakeSaved);
+        final boolean[] updatingSwitch = new boolean[]{false};
         fakeSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                prefs.edit().putBoolean(KEY_FAKE_ACCESSIBILITY, isChecked).commit();
+                if (updatingSwitch[0]) return;
+                if (!store.setFakeAccessibilityEnabled(isChecked)) {
+                    updatingSwitch[0] = true;
+                    buttonView.setChecked(!isChecked);
+                    updatingSwitch[0] = false;
+                    toast("保存失败");
+                    return;
+                }
                 new AlertDialog.Builder(SettingsActivity.this)
                     .setTitle("需要重启 Scene")
                     .setMessage(isChecked
@@ -164,13 +165,18 @@ public final class SettingsActivity extends Activity {
     }
 
     private void applyInterval(float value, boolean isReset) {
-        String formatted = String.format(Locale.US, "%.1f", value);
-        prefs.edit().putFloat(KEY_INTERVAL, value).commit();
+        boolean saved = isReset ? store.resetInterval() : store.setInterval(value);
+        if (!saved) {
+            toast("保存失败");
+            return;
+        }
+        float actual = store.getInterval();
+        String formatted = String.format(Locale.US, "%.1f", actual);
         input.setText(formatted);
         if (isReset) {
-            toast("已恢复默认 0.5 秒，模块会同步给 Scene");
+            toast("已恢复默认 0.5 秒");
         } else {
-            toast("保存成功：" + formatted + " 秒，模块会同步给 Scene");
+            toast("保存成功：" + formatted + " 秒");
         }
     }
 
