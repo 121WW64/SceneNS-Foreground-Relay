@@ -179,7 +179,7 @@ public final class SettingsActivity extends Activity {
             @Override public void run() {
                 String id = runRoot("id");
                 if (id == null || !id.contains("uid=0")) {
-                    toastOnUi("软件未获得 root 授权，无法重启 Scene");
+                    toastOnUi("软件未获得 root 授权，重启 Scene 未执行");
                     return;
                 }
                 String result = runRoot(
