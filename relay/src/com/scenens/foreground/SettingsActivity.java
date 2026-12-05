@@ -16,9 +16,6 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
 import java.util.Locale;
 
 public final class SettingsActivity extends Activity {
@@ -27,9 +24,8 @@ public final class SettingsActivity extends Activity {
     private static final String KEY_FAKE_ACCESSIBILITY = "fake_accessibility";
     private static final String KEY_RESTART_SCENE = "restart_scene";
     private static final float DEFAULT_INTERVAL = 0.5f;
+
     private EditText input;
-    private Button resetButton;
-    private Button saveButton;
     private SharedPreferences prefs;
 
     @Override
@@ -37,6 +33,7 @@ public final class SettingsActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         float saved = prefs.getFloat(KEY_INTERVAL, DEFAULT_INTERVAL);
+        boolean fakeSaved = prefs.getBoolean(KEY_FAKE_ACCESSIBILITY, false);
 
         int pad = dp(22);
         LinearLayout root = new LinearLayout(this);
@@ -48,8 +45,19 @@ public final class SettingsActivity extends Activity {
         title.setText("SceneNS 前台转接");
         title.setTextColor(Color.rgb(244, 247, 251));
         title.setTextSize(24);
-        title.setGravity(Gravity.START);
         root.addView(title);
+
+        Button restartButton = new Button(this);
+        restartButton.setText("重启 Scene");
+        restartButton.setAllCaps(false);
+        restartButton.setPadding(0, dp(10), 0, dp(4));
+        restartButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                prefs.edit().putLong(KEY_RESTART_SCENE, System.currentTimeMillis()).commit();
+                toast("已发送重启请求：先结束 Scene，约 5 秒后后台拉起");
+            }
+        });
+        root.addView(restartButton);
 
         TextView hint = new TextView(this);
         hint.setText("设置每隔多少秒把当前前台包名发送给 Scene。默认 0.5 秒。");
@@ -81,7 +89,7 @@ public final class SettingsActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(0, dp(22), 0, 0);
 
-        resetButton = new Button(this);
+        Button resetButton = new Button(this);
         resetButton.setText("恢复默认");
         resetButton.setAllCaps(false);
         resetButton.setOnClickListener(new View.OnClickListener() {
@@ -90,7 +98,7 @@ public final class SettingsActivity extends Activity {
             }
         });
 
-        saveButton = new Button(this);
+        Button saveButton = new Button(this);
         saveButton.setText("保存");
         saveButton.setAllCaps(false);
         saveButton.setOnClickListener(new View.OnClickListener() {
@@ -115,19 +123,12 @@ public final class SettingsActivity extends Activity {
         actions.addView(saveButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(actions);
 
-        boolean moduleFlagPresent = new File("/data/local/tmp/scenens_fake_accessibility").isFile();
-        boolean savedFake = moduleFlagPresent
-            ? readModuleFakeFlag()
-            : prefs.getBoolean(KEY_FAKE_ACCESSIBILITY, false);
-        if (savedFake != prefs.getBoolean(KEY_FAKE_ACCESSIBILITY, false)) {
-            prefs.edit().putBoolean(KEY_FAKE_ACCESSIBILITY, savedFake).commit();
-        }
         Switch fakeSwitch = new Switch(this);
         fakeSwitch.setText("伪装已有无障碍权限");
         fakeSwitch.setTextColor(Color.rgb(244, 247, 251));
         fakeSwitch.setTextSize(14);
         fakeSwitch.setPadding(0, dp(24), 0, dp(4));
-        fakeSwitch.setChecked(savedFake);
+        fakeSwitch.setChecked(fakeSaved);
         fakeSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 prefs.edit().putBoolean(KEY_FAKE_ACCESSIBILITY, isChecked).commit();
@@ -149,18 +150,6 @@ public final class SettingsActivity extends Activity {
         fakeHint.setPadding(0, dp(4), 0, 0);
         root.addView(fakeHint);
 
-        Button restartButton = new Button(this);
-        restartButton.setText("重启 Scene");
-        restartButton.setAllCaps(false);
-        restartButton.setPadding(0, dp(12), 0, 0);
-        restartButton.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                prefs.edit().putLong(KEY_RESTART_SCENE, System.currentTimeMillis()).commit();
-                toast("已发送重启请求：先结束 Scene，约 5 秒后后台拉起");
-            }
-        });
-        root.addView(restartButton);
-
         TextView foot = new TextView(this);
         foot.setText("保存到本应用，模块会同步给 Scene；不需要 root。");
         foot.setTextColor(Color.rgb(120, 132, 148));
@@ -171,7 +160,7 @@ public final class SettingsActivity extends Activity {
         setContentView(root);
     }
 
-    private void applyInterval(final float value, final boolean isReset) {
+    private void applyInterval(float value, boolean isReset) {
         String formatted = String.format(Locale.US, "%.1f", value);
         prefs.edit().putFloat(KEY_INTERVAL, value).commit();
         input.setText(formatted);
@@ -180,39 +169,6 @@ public final class SettingsActivity extends Activity {
         } else {
             toast("保存成功：" + formatted + " 秒，模块会同步给 Scene");
         }
-    }
-
-    private long readRestartAck() {
-        try {
-            File f = new File("/data/local/tmp/scenens_restart_ack");
-            if (!f.isFile()) return -1L;
-            FileInputStream in = new FileInputStream(f);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[32];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            in.close();
-            return Long.parseLong(out.toString("UTF-8").trim());
-        } catch (Throwable ignored) {
-        }
-        return -1L;
-    }
-
-    private boolean readModuleFakeFlag() {
-        try {
-            File f = new File("/data/local/tmp/scenens_fake_accessibility");
-            if (!f.isFile()) return false;
-            FileInputStream in = new FileInputStream(f);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[16];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            in.close();
-            String value = out.toString("UTF-8").trim();
-            return "1".equals(value) || "true".equalsIgnoreCase(value);
-        } catch (Throwable ignored) {
-        }
-        return false;
     }
 
     private void toast(String text) {

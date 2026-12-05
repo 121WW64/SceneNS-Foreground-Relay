@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.8.1
+
+- 去掉 su 兜底，不再从软件请求 root；
+- fake 开关只读应用 SharedPreferences，关闭后不会被模块旧文件覆盖；
+- 重启按钮移到页面顶部；
+- 修复配置文件 owner 与当前应用 UID 不一致时写入无效的问题。
+
 ## v1.7.8
 
 - 重启 Scene 改用 `start-service` 启动 `AccessibilitySceneMode`，不启动 Activity；

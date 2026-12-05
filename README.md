@@ -1,6 +1,6 @@
 # SceneNS Foreground Relay
 
-当前版本：**v1.7.8**
+当前版本：**v1.8.1**
 
 SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把外部写入的前台包名注入 Scene。
 
@@ -181,7 +181,8 @@ helper 在 Scene 进程内 hook `WindowManagerGlobal.addView`，捕获该异常�
 
 ## 版本
 
-- v1.7.8：重启改用后台 service 拉起，不启动 Activity、不发送 HOME 键，避免界面绘制异常；fake 开关从模块持久文件恢复。
+- v1.8.1：重启按钮移到页面顶部；去掉 su 兜底；开关只读取应用自己的 SharedPreferences；修复应用 UID 与配置文件 owner 不一致时开关/重启请求写不进的问题。
+- v1.7.8：重启改用后台 service 拉起，不启动 Activity、不发送 HOME 键。
 - v1.7.5：重启 Scene 会先等待进程结束，约 5 秒后后台拉起，通知栏会明显消失一段时间。
 - v1.7.4：增加“重启 Scene”按钮；通过模块强制结束并后台拉起 Scene。
 - v1.7.3：增加“伪装已有无障碍权限”开关，默认关闭；切换后实时写入，并提醒重启 Scene。
