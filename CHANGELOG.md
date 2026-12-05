@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.6.1
+
+- 修复伪装的 `AccessibilityServiceInfo` 缺少 `resolveInfo` 字段的问题；
+- 按字段类型注入 `ResolveInfo`，保证 `getId()` 返回 Scene 服务 ID；
+- 设置 eventTypes、feedbackType、FLAG_RETRIEVE_INTERACTIVE_WINDOWS；
+- 其余 v1.6.0 的 Scene 内无障碍伪装不变。
+
 ## v1.6.0
 
 - Scene 进程内伪装无障碍已启用；

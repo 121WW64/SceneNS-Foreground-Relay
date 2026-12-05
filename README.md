@@ -1,6 +1,6 @@
 # SceneNS Foreground Relay
 
-当前版本：**v1.6.0**
+当前版本：**v1.6.1**
 
 SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把外部写入的前台包名注入 Scene。
 
@@ -114,6 +114,15 @@ helper 在 Scene 进程内 hook：
 
 这些 hook 只在 Scene 进程生效，不修改系统全局设置，不影响游戏检测。
 
+伪装的 `AccessibilityServiceInfo` 会填入真实字段类型 `ResolveInfo`，并设置：
+- packageName: `com.omarea.vtools`
+- name: `com.omarea.vtools.AccessibilitySceneMode`
+- eventTypes: window state / windows changed / content changed
+- feedbackType: generic
+- FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+
+因此 Scene 通过 `getId()` 能看到 `com.omarea.vtools/...AccessibilitySceneMode`。
+
 ## 崩溃保护
 
 Scene 的浮动进程窗口可能在 `WindowManagerGlobal.addView` 时抛出：
@@ -156,6 +165,7 @@ helper 在 Scene 进程内 hook `WindowManagerGlobal.addView`，捕获该异常�
 
 ## 版本
 
+- v1.6.1：修复伪装的 `AccessibilityServiceInfo` 没有 `getId()` 的问题，Scene 能正确识别服务 ID。
 - v1.6.0：让 Scene 在自身进程内认为无障碍已启用，同时保持实际无障碍服务隐藏。
 - v1.5.0：为 Scene 的 `BadTokenException` 增加窗口添加保护；移除前台注入日志以降低可见性。
 - v1.4.0：前台包名增加合法性校验，拒绝“软件逆向”等非包名字符串。

@@ -191,9 +191,16 @@ public final class Relay extends XposedModule {
             serviceInfo.packageName = "com.omarea.vtools";
             serviceInfo.name = "com.omarea.vtools.AccessibilitySceneMode";
             resolveInfo.serviceInfo = serviceInfo;
-            java.lang.reflect.Field field = AccessibilityServiceInfo.class.getDeclaredField("resolveInfo");
-            field.setAccessible(true);
-            field.set(info, resolveInfo);
+            for (java.lang.reflect.Field field : AccessibilityServiceInfo.class.getDeclaredFields()) {
+                if (field.getType() == ResolveInfo.class) {
+                    field.setAccessible(true);
+                    field.set(info, resolveInfo);
+                    break;
+                }
+            }
+            info.eventTypes = 32 | 2048 | 4194304;
+            info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC;
+            info.flags = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
         } catch (Throwable ignored) {
         }
         return info;
