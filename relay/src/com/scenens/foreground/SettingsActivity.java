@@ -22,6 +22,7 @@ public final class SettingsActivity extends Activity {
     private static final String PREFS = "scenens";
     private static final String KEY_INTERVAL = "interval_seconds";
     private static final String KEY_FAKE_ACCESSIBILITY = "fake_accessibility";
+    private static final String KEY_RESTART_SCENE = "restart_scene";
     private static final float DEFAULT_INTERVAL = 0.5f;
     private EditText input;
     private Button resetButton;
@@ -137,6 +138,18 @@ public final class SettingsActivity extends Activity {
         fakeHint.setTextSize(12);
         fakeHint.setPadding(0, dp(4), 0, 0);
         root.addView(fakeHint);
+
+        Button restartButton = new Button(this);
+        restartButton.setText("重启 Scene");
+        restartButton.setAllCaps(false);
+        restartButton.setPadding(0, dp(12), 0, 0);
+        restartButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                prefs.edit().putLong(KEY_RESTART_SCENE, System.currentTimeMillis()).commit();
+                toast("已发送重启请求：强制结束并后台拉起 Scene");
+            }
+        });
+        root.addView(restartButton);
 
         TextView foot = new TextView(this);
         foot.setText("保存到本应用，模块会同步给 Scene；不需要 root。");
