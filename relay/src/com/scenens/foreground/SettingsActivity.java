@@ -146,7 +146,7 @@ public final class SettingsActivity extends Activity {
         restartButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 prefs.edit().putLong(KEY_RESTART_SCENE, System.currentTimeMillis()).commit();
-                toast("已发送重启请求：强制结束并后台拉起 Scene");
+                toast("已发送重启请求：先结束 Scene，约 5 秒后后台拉起");
             }
         });
         root.addView(restartButton);
