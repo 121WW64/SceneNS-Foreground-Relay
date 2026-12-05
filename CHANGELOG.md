@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.7.1
+
+- 修复 Scene 一直认为前台是桌面；
+- 软件侧过滤 `launcher` / 桌面包名；
+- 配合模块 v3.1.6 的 watcher watchdog 和桌面过滤；
+- 保留 v1.7.0 无 root 设置保存。
+
 ## v1.7.0
 
 - 设置改存应用自己的 SharedPreferences；
