@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.6.0
+
+- Scene 进程内伪装无障碍已启用；
+- hook `AccessibilityManager.isEnabled`；
+- hook `getEnabledAccessibilityServiceList`，补入 `AccessibilitySceneMode`；
+- hook `Settings.Secure` 的无障碍服务列表和开关；
+- 不修改系统全局设置，不影响其他应用检测；
+- 保留 v1.5.0 的 BadToken 保护和日志收敛。
+
 ## v1.5.0
 
 - hook `WindowManagerGlobal.addView`，捕获 Scene 的 `BadTokenException`；

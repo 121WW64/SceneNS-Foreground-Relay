@@ -2,10 +2,14 @@ package com.scenens.relay;
 
 import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
-import android.content.Context;
-import android.net.Uri;
-import android.os.Bundle;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityManager;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.content.pm.ResolveInfo;
+import android.content.pm.ServiceInfo;
+import android.provider.Settings;
+import java.util.ArrayList;
+import java.util.List;
 import android.os.Handler;
 import android.os.Looper;
 import io.github.libxposed.api.XposedModuleInterface;
@@ -29,6 +33,7 @@ public final class Relay extends XposedModule {
         if (param == null || !SCENE.equals(param.getPackageName()) || !param.isFirstPackage()) return;
         final ClassLoader cl = param.getClassLoader();
         installWindowGuard(cl);
+        installAccessibilityFake(cl);
         Thread t = new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -108,6 +113,92 @@ public final class Relay extends XposedModule {
         t.start();
     }
 
+    private void installAccessibilityFake(final ClassLoader cl) {
+        try {
+            Method isEnabled = AccessibilityManager.class.getDeclaredMethod("isEnabled");
+            isEnabled.setAccessible(true);
+            hook(isEnabled).intercept(new XposedInterface.Hooker() {
+                @Override public Object intercept(XposedInterface.Chain chain) {
+                    return Boolean.TRUE;
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        try {
+            Method getList = AccessibilityManager.class.getDeclaredMethod(
+                "getEnabledAccessibilityServiceList", int.class);
+            getList.setAccessible(true);
+            hook(getList).intercept(new XposedInterface.Hooker() {
+                @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                    Object result = chain.proceed();
+                    if (result instanceof List) {
+                        List<?> list = (List<?>) result;
+                        for (Object item : list) {
+                            if (item instanceof AccessibilityServiceInfo) {
+                                String id = ((AccessibilityServiceInfo) item).getId();
+                                if (id != null && id.contains("AccessibilitySceneMode")) {
+                                    return result;
+                                }
+                            }
+                        }
+                    }
+                    List<AccessibilityServiceInfo> fake = new ArrayList<>();
+                    fake.add(makeFakeServiceInfo());
+                    return fake;
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        try {
+            Method getString = Settings.Secure.class.getDeclaredMethod(
+                "getString", android.content.ContentResolver.class, String.class);
+            getString.setAccessible(true);
+            hook(getString).intercept(new XposedInterface.Hooker() {
+                @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                    Object key = chain.getArg(1);
+                    Object original = chain.proceed();
+                    if ("enabled_accessibility_services".equals(key)) {
+                        String service = "com.omarea.vtools/com.omarea.vtools.AccessibilitySceneMode";
+                        String value = original == null ? "" : original.toString();
+                        if (!value.contains(service)) {
+                            return value.isEmpty() ? service : value + ":" + service;
+                        }
+                    }
+                    return original;
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        try {
+            Method getInt = Settings.Secure.class.getDeclaredMethod(
+                "getInt", android.content.ContentResolver.class, String.class, int.class);
+            getInt.setAccessible(true);
+            hook(getInt).intercept(new XposedInterface.Hooker() {
+                @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                    if ("accessibility_enabled".equals(chain.getArg(1))) return 1;
+                    return chain.proceed();
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private AccessibilityServiceInfo makeFakeServiceInfo() {
+        AccessibilityServiceInfo info = new AccessibilityServiceInfo();
+        try {
+            ResolveInfo resolveInfo = new ResolveInfo();
+            ServiceInfo serviceInfo = new ServiceInfo();
+            serviceInfo.packageName = "com.omarea.vtools";
+            serviceInfo.name = "com.omarea.vtools.AccessibilitySceneMode";
+            resolveInfo.serviceInfo = serviceInfo;
+            java.lang.reflect.Field field = AccessibilityServiceInfo.class.getDeclaredField("resolveInfo");
+            field.setAccessible(true);
+            field.set(info, resolveInfo);
+        } catch (Throwable ignored) {
+        }
+        return info;
+    }
+
     private void installWindowGuard(final ClassLoader cl) {
         try {
             Class<?> wmg = Class.forName("android.view.WindowManagerGlobal", false, cl);
@@ -138,22 +229,6 @@ public final class Relay extends XposedModule {
     private float readInterval() {
         float fileValue = readIntervalFile();
         if (fileValue > 0f) return fileValue;
-        try {
-            Object app = Class.forName("android.app.ActivityThread")
-                .getMethod("currentApplication").invoke(null);
-            if (app instanceof Context) {
-                Bundle result = ((Context) app).getContentResolver().call(
-                    Uri.parse("content://com.scenens.foreground.config"),
-                    "interval", null, null);
-                if (result != null) {
-                    float value = result.getFloat("interval", 0.5f);
-                    if (value < 0.1f) value = 0.1f;
-                    if (value > 3600f) value = 3600f;
-                    return value;
-                }
-            }
-        } catch (Throwable ignored) {
-        }
         return 0.5f;
     }
 
