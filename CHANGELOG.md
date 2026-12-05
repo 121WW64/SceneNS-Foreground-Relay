@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.9.0
+
+- 重启按钮执行 `su -c id` 检测软件自身是否被授予 root；
+- 无 root 时提示“软件未获得 root 授权，无法重启 Scene”；
+- 有 root 时直接 force-stop Scene，等待 3 秒，再通过 start-service 后台拉起；
+- 不通过模块执行重启，不单独清理通知；
+- 模块回退到 v3.1.13。
+
 ## v1.8.3
 
 - 重启按钮检测 `/data/local/tmp/scenens_module_alive`；

@@ -16,8 +16,8 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.File;
-import java.io.FileInputStream;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.util.Locale;
 
 public final class SettingsActivity extends Activity {
@@ -57,12 +57,7 @@ public final class SettingsActivity extends Activity {
         restartButton.setPadding(0, dp(10), 0, dp(4));
         restartButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (!isModuleRootAlive()) {
-                    toast("未检测到模块 root，无法重启 Scene");
-                    return;
-                }
-                prefs.edit().putLong(KEY_RESTART_SCENE, System.currentTimeMillis()).commit();
-                toast("已提交重启：模块会结束 Scene 并后台拉起");
+                restartSceneWithRoot();
             }
         });
         root.addView(restartButton);
@@ -179,19 +174,50 @@ public final class SettingsActivity extends Activity {
         }
     }
 
-    private boolean isModuleRootAlive() {
+    private void restartSceneWithRoot() {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String id = runRoot("id");
+                if (id == null || !id.contains("uid=0")) {
+                    toastOnUi("软件未获得 root 授权，无法重启 Scene");
+                    return;
+                }
+                String result = runRoot(
+                    "am force-stop com.omarea.vtools; sleep 3; "
+                    + "cmd activity start-service -n com.omarea.vtools/.AccessibilitySceneMode");
+                if (result == null) {
+                    toastOnUi("重启 Scene 失败");
+                } else {
+                    toastOnUi("重启 Scene 成功");
+                }
+            }
+        }, "SceneRootRestart").start();
+    }
+
+    private String runRoot(String command) {
+        BufferedReader reader = null;
         try {
-            File f = new File("/data/local/tmp/scenens_module_alive");
-            if (!f.isFile()) return false;
-            long age = System.currentTimeMillis() - f.lastModified();
-            if (age < 0 || age > 5000L) return false;
-            FileInputStream in = new FileInputStream(f);
-            int value = in.read();
-            in.close();
-            return value == '1';
+            Process process = Runtime.getRuntime().exec(new String[]{"su", "-c", command});
+            reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+            StringBuilder out = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) out.append(line).append('\n');
+            process.waitFor();
+            if (process.exitValue() != 0) return null;
+            return out.toString();
         } catch (Throwable ignored) {
+            return null;
+        } finally {
+            try { if (reader != null) reader.close(); } catch (Throwable ignored) {}
         }
-        return false;
+    }
+
+    private void toastOnUi(final String text) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                toast(text);
+            }
+        });
     }
 
     private void toast(String text) {
