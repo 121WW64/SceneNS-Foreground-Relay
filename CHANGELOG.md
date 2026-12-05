@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.6.2
+
+- hook `AccessibilityServiceInfo.getId()`，空值返回 Scene 服务 ID；
+- hook `getResolveInfo()`，空值返回伪造的 Scene ServiceInfo；
+- 修复点击激活按钮后 `e00.W` 的 `serviceInfo.id must not be null` 崩溃；
+- 声明能力范围：Scene 只获得前台信息，不获得其他无障碍功能。
+
 ## v1.6.1
 
 - 修复伪装的 `AccessibilityServiceInfo` 缺少 `resolveInfo` 字段的问题；

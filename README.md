@@ -1,6 +1,6 @@
 # SceneNS Foreground Relay
 
-当前版本：**v1.6.1**
+当前版本：**v1.6.2**
 
 SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把外部写入的前台包名注入 Scene。
 
@@ -46,6 +46,22 @@ uid=0
 
 root 只用于保存这个间隔配置，不用于前台注入本身。
 如果拒绝 root 授权，保存不会更新实际间隔，helper 继续使用默认 0.5 秒。
+
+## 能力范围声明
+
+安装本版本后，Scene 会认为自己已经获得无障碍权限。
+
+但本软件只帮助 Scene 获取前台应用信息，不提供其他无障碍能力：
+
+- 不提供真实窗口树；
+- 不提供真实节点树；
+- 不提供文本/viewId 读取；
+- 不提供自动点击；
+- 不提供广告跳过；
+- 不提供自动授权；
+- 不提供真实无障碍事件。
+
+Scene 的调度/模式仍可通过前台包名工作，但依赖真实无障碍节点/事件的功能不会工作。
 
 ## 功能
 
@@ -165,7 +181,8 @@ helper 在 Scene 进程内 hook `WindowManagerGlobal.addView`，捕获该异常�
 
 ## 版本
 
-- v1.6.1：修复伪装的 `AccessibilityServiceInfo` 没有 `getId()` 的问题，Scene 能正确识别服务 ID。
+- v1.6.2：修复伪装服务 `getId()` 仍为空导致 Scene 崩溃的问题；hook `getId()`/`getResolveInfo()` 返回完整 Scene 服务。
+- v1.6.1：修复伪装的 `AccessibilityServiceInfo` 没有 `resolveInfo` 字段的问题。
 - v1.6.0：让 Scene 在自身进程内认为无障碍已启用，同时保持实际无障碍服务隐藏。
 - v1.5.0：为 Scene 的 `BadTokenException` 增加窗口添加保护；移除前台注入日志以降低可见性。
 - v1.4.0：前台包名增加合法性校验，拒绝“软件逆向”等非包名字符串。

@@ -181,16 +181,46 @@ public final class Relay extends XposedModule {
             });
         } catch (Throwable ignored) {
         }
+        try {
+            Method getId = AccessibilityServiceInfo.class.getDeclaredMethod("getId");
+            getId.setAccessible(true);
+            hook(getId).intercept(new XposedInterface.Hooker() {
+                @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                    Object id = chain.proceed();
+                    if (id == null || id.toString().length() == 0) {
+                        return "com.omarea.vtools/com.omarea.vtools.AccessibilitySceneMode";
+                    }
+                    return id;
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        try {
+            Method getResolve = AccessibilityServiceInfo.class.getDeclaredMethod("getResolveInfo");
+            getResolve.setAccessible(true);
+            hook(getResolve).intercept(new XposedInterface.Hooker() {
+                @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                    Object value = chain.proceed();
+                    return value != null ? value : makeFakeResolveInfo();
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private ResolveInfo makeFakeResolveInfo() {
+        ResolveInfo resolveInfo = new ResolveInfo();
+        ServiceInfo serviceInfo = new ServiceInfo();
+        serviceInfo.packageName = "com.omarea.vtools";
+        serviceInfo.name = "com.omarea.vtools.AccessibilitySceneMode";
+        resolveInfo.serviceInfo = serviceInfo;
+        return resolveInfo;
     }
 
     private AccessibilityServiceInfo makeFakeServiceInfo() {
         AccessibilityServiceInfo info = new AccessibilityServiceInfo();
         try {
-            ResolveInfo resolveInfo = new ResolveInfo();
-            ServiceInfo serviceInfo = new ServiceInfo();
-            serviceInfo.packageName = "com.omarea.vtools";
-            serviceInfo.name = "com.omarea.vtools.AccessibilitySceneMode";
-            resolveInfo.serviceInfo = serviceInfo;
+            ResolveInfo resolveInfo = makeFakeResolveInfo();
             for (java.lang.reflect.Field field : AccessibilityServiceInfo.class.getDeclaredFields()) {
                 if (field.getType() == ResolveInfo.class) {
                     field.setAccessible(true);
