@@ -16,6 +16,9 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.util.Locale;
 
 public final class SettingsActivity extends Activity {
@@ -112,12 +115,19 @@ public final class SettingsActivity extends Activity {
         actions.addView(saveButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(actions);
 
+        boolean moduleFlagPresent = new File("/data/local/tmp/scenens_fake_accessibility").isFile();
+        boolean savedFake = moduleFlagPresent
+            ? readModuleFakeFlag()
+            : prefs.getBoolean(KEY_FAKE_ACCESSIBILITY, false);
+        if (savedFake != prefs.getBoolean(KEY_FAKE_ACCESSIBILITY, false)) {
+            prefs.edit().putBoolean(KEY_FAKE_ACCESSIBILITY, savedFake).commit();
+        }
         Switch fakeSwitch = new Switch(this);
         fakeSwitch.setText("伪装已有无障碍权限");
         fakeSwitch.setTextColor(Color.rgb(244, 247, 251));
         fakeSwitch.setTextSize(14);
         fakeSwitch.setPadding(0, dp(24), 0, dp(4));
-        fakeSwitch.setChecked(prefs.getBoolean(KEY_FAKE_ACCESSIBILITY, false));
+        fakeSwitch.setChecked(savedFake);
         fakeSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 prefs.edit().putBoolean(KEY_FAKE_ACCESSIBILITY, isChecked).commit();
@@ -170,6 +180,39 @@ public final class SettingsActivity extends Activity {
         } else {
             toast("保存成功：" + formatted + " 秒，模块会同步给 Scene");
         }
+    }
+
+    private long readRestartAck() {
+        try {
+            File f = new File("/data/local/tmp/scenens_restart_ack");
+            if (!f.isFile()) return -1L;
+            FileInputStream in = new FileInputStream(f);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[32];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+            return Long.parseLong(out.toString("UTF-8").trim());
+        } catch (Throwable ignored) {
+        }
+        return -1L;
+    }
+
+    private boolean readModuleFakeFlag() {
+        try {
+            File f = new File("/data/local/tmp/scenens_fake_accessibility");
+            if (!f.isFile()) return false;
+            FileInputStream in = new FileInputStream(f);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[16];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+            String value = out.toString("UTF-8").trim();
+            return "1".equals(value) || "true".equalsIgnoreCase(value);
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private void toast(String text) {

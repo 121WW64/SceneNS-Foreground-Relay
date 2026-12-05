@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.7.8
+
+- 重启 Scene 改用 `start-service` 启动 `AccessibilitySceneMode`，不启动 Activity；
+- 去掉 HOME 键和强制 pkill，避免界面绘制异常；
+- fake 开关优先读取模块持久文件，应用被划掉后仍保持开启；
+- 重启 ack 超时才使用 root 兜底。
+
 ## v1.7.5
 
 - 重启 Scene 请求配合模块 v3.1.10：等待 Scene 确实结束，再延迟 3 秒拉起；
