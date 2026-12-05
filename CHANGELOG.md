@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.8.3
+
+- 重启按钮检测 `/data/local/tmp/scenens_module_alive`；
+- 模块 root 不在线时提示“未检测到模块 root，无法重启 Scene”；
+- 不执行 su，不请求软件 root 授权；
+- 开关只读应用 SharedPreferences，关闭后不会被模块旧值覆盖。
+
 ## v1.8.1
 
 - 去掉 su 兜底，不再从软件请求 root；

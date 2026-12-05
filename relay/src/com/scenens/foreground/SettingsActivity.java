@@ -16,6 +16,8 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.util.Locale;
 
 public final class SettingsActivity extends Activity {
@@ -50,11 +52,17 @@ public final class SettingsActivity extends Activity {
         Button restartButton = new Button(this);
         restartButton.setText("重启 Scene");
         restartButton.setAllCaps(false);
+        restartButton.setTextColor(Color.WHITE);
+        restartButton.setBackgroundColor(Color.rgb(36, 120, 92));
         restartButton.setPadding(0, dp(10), 0, dp(4));
         restartButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
+                if (!isModuleRootAlive()) {
+                    toast("未检测到模块 root，无法重启 Scene");
+                    return;
+                }
                 prefs.edit().putLong(KEY_RESTART_SCENE, System.currentTimeMillis()).commit();
-                toast("已发送重启请求：先结束 Scene，约 5 秒后后台拉起");
+                toast("已提交重启：模块会结束 Scene 并后台拉起");
             }
         });
         root.addView(restartButton);
@@ -169,6 +177,21 @@ public final class SettingsActivity extends Activity {
         } else {
             toast("保存成功：" + formatted + " 秒，模块会同步给 Scene");
         }
+    }
+
+    private boolean isModuleRootAlive() {
+        try {
+            File f = new File("/data/local/tmp/scenens_module_alive");
+            if (!f.isFile()) return false;
+            long age = System.currentTimeMillis() - f.lastModified();
+            if (age < 0 || age > 5000L) return false;
+            FileInputStream in = new FileInputStream(f);
+            int value = in.read();
+            in.close();
+            return value == '1';
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private void toast(String text) {
