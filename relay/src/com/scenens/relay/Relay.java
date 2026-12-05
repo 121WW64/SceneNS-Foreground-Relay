@@ -77,8 +77,7 @@ public final class Relay extends XposedModule {
                             lastInterval = interval;
                         }
                         String pkg = readFirst();
-                        if (pkg != null && pkg.length() > 0
-                                && (!isValidPackage(pkg) || isDesktopPackage(pkg))) {
+                        if (pkg != null && pkg.length() > 0 && !isValidPackage(pkg)) {
                             pkg = null;
                         }
                         if (pkg != null && pkg.length() > 0) {
@@ -262,17 +261,6 @@ public final class Relay extends XposedModule {
 
     private static boolean isValidPackage(String pkg) {
         return pkg.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
-    }
-
-    private static boolean isDesktopPackage(String pkg) {
-        if (pkg == null) return false;
-        String p = pkg.toLowerCase(java.util.Locale.US);
-        return p.contains("launcher")
-            || p.equals("com.miui.home")
-            || p.equals("com.android.home")
-            || p.equals("com.huawei.android.home")
-            || p.equals("com.oppo.home")
-            || p.equals("com.vivo.home");
     }
 
     private float readInterval() {
