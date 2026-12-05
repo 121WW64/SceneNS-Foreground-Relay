@@ -1,6 +1,7 @@
 package com.scenens.foreground;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -8,8 +9,10 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -18,6 +21,7 @@ import java.util.Locale;
 public final class SettingsActivity extends Activity {
     private static final String PREFS = "scenens";
     private static final String KEY_INTERVAL = "interval_seconds";
+    private static final String KEY_FAKE_ACCESSIBILITY = "fake_accessibility";
     private static final float DEFAULT_INTERVAL = 0.5f;
     private EditText input;
     private Button resetButton;
@@ -106,6 +110,33 @@ public final class SettingsActivity extends Activity {
         actions.addView(resetButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         actions.addView(saveButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(actions);
+
+        Switch fakeSwitch = new Switch(this);
+        fakeSwitch.setText("伪装已有无障碍权限");
+        fakeSwitch.setTextColor(Color.rgb(244, 247, 251));
+        fakeSwitch.setTextSize(14);
+        fakeSwitch.setPadding(0, dp(24), 0, dp(4));
+        fakeSwitch.setChecked(prefs.getBoolean(KEY_FAKE_ACCESSIBILITY, false));
+        fakeSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.edit().putBoolean(KEY_FAKE_ACCESSIBILITY, isChecked).commit();
+                new AlertDialog.Builder(SettingsActivity.this)
+                    .setTitle("需要重启 Scene")
+                    .setMessage(isChecked
+                        ? "已开启无障碍伪装。请重启 Scene，让它重新检查无障碍状态。"
+                        : "已关闭无障碍伪装。请重启 Scene，让它恢复真实的无障碍状态检查。")
+                    .setPositiveButton("知道了", null)
+                    .show();
+            }
+        });
+        root.addView(fakeSwitch);
+
+        TextView fakeHint = new TextView(this);
+        fakeHint.setText("默认关闭。切换后立即保存；Scene 需要重启才会完全生效。");
+        fakeHint.setTextColor(Color.rgb(120, 132, 148));
+        fakeHint.setTextSize(12);
+        fakeHint.setPadding(0, dp(4), 0, 0);
+        root.addView(fakeHint);
 
         TextView foot = new TextView(this);
         foot.setText("保存到本应用，模块会同步给 Scene；不需要 root。");

@@ -27,6 +27,8 @@ public final class Relay extends XposedModule {
         "/data/user/0/com.omarea.vtools/files/foreground",
         "/data/local/tmp/scenens_foreground"
     };
+    private static final String FAKE_ACCESSIBILITY_FILE = "/data/local/tmp/scenens_fake_accessibility";
+    private static volatile boolean fakeAccessibilityEnabled = false;
 
     @Override
     public void onPackageReady(XposedModuleInterface.PackageReadyParam param) {
@@ -72,6 +74,7 @@ public final class Relay extends XposedModule {
                     final Field finalU41d = u41d;
                     float lastInterval = -1f;
                     while (true) {
+                        fakeAccessibilityEnabled = readFakeAccessibilityFlag();
                         float interval = readInterval();
                         if (interval != lastInterval) {
                             lastInterval = interval;
@@ -114,11 +117,13 @@ public final class Relay extends XposedModule {
     }
 
     private void installAccessibilityFake(final ClassLoader cl) {
+        fakeAccessibilityEnabled = readFakeAccessibilityFlag();
         try {
             Method isEnabled = AccessibilityManager.class.getDeclaredMethod("isEnabled");
             isEnabled.setAccessible(true);
             hook(isEnabled).intercept(new XposedInterface.Hooker() {
-                @Override public Object intercept(XposedInterface.Chain chain) {
+                @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                    if (!fakeAccessibilityEnabled) return chain.proceed();
                     return Boolean.TRUE;
                 }
             });
@@ -131,6 +136,7 @@ public final class Relay extends XposedModule {
             hook(getList).intercept(new XposedInterface.Hooker() {
                 @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
                     Object result = chain.proceed();
+                    if (!fakeAccessibilityEnabled) return result;
                     if (result instanceof List) {
                         List<?> list = (List<?>) result;
                         for (Object item : list) {
@@ -157,7 +163,7 @@ public final class Relay extends XposedModule {
                 @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
                     Object key = chain.getArg(1);
                     Object original = chain.proceed();
-                    if ("enabled_accessibility_services".equals(key)) {
+                    if (fakeAccessibilityEnabled && "enabled_accessibility_services".equals(key)) {
                         String service = "com.omarea.vtools/com.omarea.vtools.AccessibilitySceneMode";
                         String value = original == null ? "" : original.toString();
                         if (!value.contains(service)) {
@@ -175,7 +181,7 @@ public final class Relay extends XposedModule {
             getInt.setAccessible(true);
             hook(getInt).intercept(new XposedInterface.Hooker() {
                 @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                    if ("accessibility_enabled".equals(chain.getArg(1))) return 1;
+                    if (fakeAccessibilityEnabled && "accessibility_enabled".equals(chain.getArg(1))) return 1;
                     return chain.proceed();
                 }
             });
@@ -187,6 +193,7 @@ public final class Relay extends XposedModule {
             hook(getId).intercept(new XposedInterface.Hooker() {
                 @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
                     Object id = chain.proceed();
+                    if (!fakeAccessibilityEnabled) return id;
                     if (id == null || id.toString().length() == 0) {
                         return "com.omarea.vtools/com.omarea.vtools.AccessibilitySceneMode";
                     }
@@ -201,6 +208,7 @@ public final class Relay extends XposedModule {
             hook(getResolve).intercept(new XposedInterface.Hooker() {
                 @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
                     Object value = chain.proceed();
+                    if (!fakeAccessibilityEnabled) return value;
                     return value != null ? value : makeFakeResolveInfo();
                 }
             });
@@ -261,6 +269,23 @@ public final class Relay extends XposedModule {
 
     private static boolean isValidPackage(String pkg) {
         return pkg.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
+    }
+
+    private static boolean readFakeAccessibilityFlag() {
+        try {
+            File f = new File(FAKE_ACCESSIBILITY_FILE);
+            if (!f.isFile()) return false;
+            FileInputStream in = new FileInputStream(f);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[16];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+            String value = out.toString("UTF-8").trim();
+            return "1".equals(value) || "true".equalsIgnoreCase(value);
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private float readInterval() {
