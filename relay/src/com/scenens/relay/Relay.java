@@ -8,6 +8,9 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.provider.Settings;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.os.Bundle;
 import java.util.ArrayList;
 import java.util.List;
 import android.os.Handler;
@@ -37,6 +40,7 @@ public final class Relay extends XposedModule {
         final ClassLoader cl = param.getClassLoader();
         installWindowGuard(cl);
         installAccessibilityFake(cl);
+        installAccessibilityWarningGuard(cl);
         Thread t = new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -218,6 +222,59 @@ public final class Relay extends XposedModule {
             });
         } catch (Throwable ignored) {
         }
+    }
+
+    private void installAccessibilityWarningGuard(ClassLoader cl) {
+        try {
+            Method notify = NotificationManager.class.getDeclaredMethod(
+                "notify", String.class, int.class, Notification.class);
+            notify.setAccessible(true);
+            hook(notify).intercept(new XposedInterface.Hooker() {
+                @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                    Object arg = chain.getArg(2);
+                    if (arg instanceof Notification && isAccessibilityWarning((Notification) arg)) {
+                        return null;
+                    }
+                    return chain.proceed();
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        try {
+            Method notify = NotificationManager.class.getDeclaredMethod(
+                "notify", int.class, Notification.class);
+            notify.setAccessible(true);
+            hook(notify).intercept(new XposedInterface.Hooker() {
+                @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                    Object arg = chain.getArg(1);
+                    if (arg instanceof Notification && isAccessibilityWarning((Notification) arg)) {
+                        return null;
+                    }
+                    return chain.proceed();
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isAccessibilityWarning(Notification notification) {
+        Bundle extras = notification == null ? null : notification.extras;
+        if (extras == null) return false;
+        String[] keys = {
+            Notification.EXTRA_TITLE, Notification.EXTRA_TEXT,
+            Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT
+        };
+        for (String key : keys) {
+            CharSequence text = extras.getCharSequence(key);
+            if (text == null) continue;
+            String value = text.toString();
+            if (value.contains("辅助服务已失效")
+                    || value.contains("辅助服务已关闭")
+                    || value.contains("重新激活辅助服务")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private ResolveInfo makeFakeResolveInfo() {
