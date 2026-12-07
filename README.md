@@ -1,6 +1,6 @@
 # SceneNS Foreground Relay
 
-当前版本：**v1.10.2**
+当前版本：**v1.10.5**
 
 SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把外部写入的前台包名注入 Scene。
 
@@ -139,16 +139,36 @@ helper 在 Scene 进程内 hook：
 
 因此 Scene 通过 `getId()` 能看到 `com.omarea.vtools/...AccessibilitySceneMode`。
 
-## 崩溃保护
+## 悬浮窗恢复
 
-Scene 的浮动进程窗口可能在 `WindowManagerGlobal.addView` 时抛出：
+Scene 在熄屏时会移除监视器悬浮窗，并依赖自己的 `SCREEN_ON` 处理重新添加。该处理在第一个未开启的监视器处会提前结束，导致后续监视器不再恢复；进程被回收后也不会重放亮屏广播。
+
+helper 只在亮屏标记 `scenens_screen_on` 变化或进程首次启动时，复刻一次 Scene 自己的 `ACCESSIBILITY_SERVICE` 事件：
 
 ```text
-WindowManager$BadTokenException
-Unable to add window -- token null is not valid
+a.ff0.o -> a.ye0.a(...)
 ```
 
-helper 在 Scene 进程内 hook `WindowManagerGlobal.addView`，捕获该异常并跳过浮动窗口，不让 Scene FATAL。
+普通前台切换只分发 `APP_SWITCH`，不会每次切换都触发悬浮窗重建，避免主线程被反复的重建/异常拖住。
+
+Scene 收到 `a.ff0.o` 后会按已保存的 `monitor_mini` / `monitor_fps` / `monitor_general` / `monitor_general2` 设置重新添加悬浮窗。
+
+`WindowManagerGlobal.addView` / `removeView` 有受控保护：`TYPE_ACCESSIBILITY_OVERLAY` 遇到无效 token 时回退到 `TYPE_APPLICATION_OVERLAY`；回退仍失败只跳过该窗口，后续 `removeView` 也不会因“View 未附加”再次抛出。整个 Scene 进程不会因为一个监视器窗口异常而退出。
+
+## standby 抑制
+
+Scene 在熄屏后会通过 `a.yq` 的延迟任务进入 `standby`，通知可能先按 `standby/应用名` 构建出来；即使随后恢复前台，通知栏也会短暂或长期保留这个标题。
+
+Relay 在 Scene 进程内做两层处理：
+
+- hook `a.yq.e(String mode, String app, String source)`：当 Scene 要切到 `standby` 且已有有效前台包名时，改为调用 `a.yq.f(当前包名)`，按当前应用重新应用应用/调度状态；
+- hook `a.sm.g(String, String, String, String)`：通知构建前，如果标题前缀仍是 `standby`，直接替换成当前前台应用包名。
+
+覆盖安装 APK 后，只需 `am force-stop com.omarea.vtools`，等待 3 秒再拉起 Scene；不需要重启设备，也不需要动 LSPosed 的 `lspd`。
+
+## 通知
+
+helper 不 hook `NotificationManager.notify`，不增加、不移除、不过滤任何通知；Scene 的通知栏内容保持原样。
 
 ## 隐蔽性
 
@@ -181,6 +201,9 @@ helper 在 Scene 进程内 hook `WindowManagerGlobal.addView`，捕获该异常�
 
 ## 版本
 
+- v1.10.5：亮屏后不再进入/显示 `standby/软件名`；`a.yq.e` 用当前前台应用替代 standby，`a.sm.g` 通知标题兜底替换 standby；覆盖安装后只 force-stop Scene 即可生效。
+- v1.10.4：亮屏/进程首次启动才触发悬浮窗恢复；恢复受控 addView 回退，修复频繁前台切换时卡 standby/桌面与悬浮窗打不开。
+- v1.10.3：移除通知过滤与 `addView` 异常吞没；通过 `a.ff0.o` 让 Scene 按设置恢复悬浮窗；保留真实无障碍服务列表。
 - v1.10.2：增加辅助服务失效通知过滤；配合模块 v3.1.15 在亮屏/同包名时刷新前台代次。
 - v1.10.1：新增能力范围声明。
 - v1.10.0：完整重构 SettingsStore；开关和间隔统一通过应用内部 SharedPreferences 读写、迁移和校验。
@@ -220,9 +243,22 @@ cd relay
 - R8/D8
 - Android SDK `android.jar`
 - `aapt2`
-- `zipalign`
+- `python3`
 - `apksigner`
 - libxposed API 101 AAR
+
+构建脚本使用 `pack_aligned.py` 打包：`resources.arsc` 保持 `ZIP_STORED` 并按 4 字节边界对齐，避免 Android 11+ 安装时报：
+
+```text
+Targeting R+ (version 30 and above) requires the resources.arsc ...
+stored uncompressed and aligned on a 4-byte boundary
+```
+
+发布 APK 使用本地 `relay/debug.keystore`（`.gitignore` 忽略，不提交），本次构建证书 SHA-256：
+
+```text
+2256a6c5dc3d144f5799d750851206ab532dcd1a8d7e6a6d60019a4005081463
+```
 
 输出：
 

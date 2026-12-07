@@ -1,5 +1,27 @@
 # Changelog
 
+## v1.10.5
+
+- Hook Scene 的 `a.yq.e(...)`：当 Scene 试图切到 `standby` 时，如果模块已有有效前台包名，直接按该应用更新应用/模式，不再进入 standby；
+- Hook Scene 的通知构建 `a.sm.g(...)`：通知标题中的 `standby` 直接替换为当前应用包名，避免通知栏短暂或长期出现 `standby/软件名`；
+- 不修改模块，不需要重启设备；覆盖安装 APK 后 force-stop Scene 3 秒再拉起即可加载新 hook；
+- 保留 v1.10.4 的亮屏悬浮窗恢复与 `addView/removeView` 保护。
+
+## v1.10.4
+
+- 修复 v1.10.3 在频繁前台切换时反复触发 Scene 监视器恢复、可能拖住主线程/导致进程退出的问题；
+- 只在亮屏代次变化或进程首次启动时触发一次 `ACCESSIBILITY_SERVICE`，前台切换只分发 `APP_SWITCH`；
+- 恢复受控的 `WindowManagerGlobal.addView` 保护：`TYPE_ACCESSIBILITY_OVERLAY` 遇到无效 token 时回退到 `TYPE_APPLICATION_OVERLAY`，回退失败也只跳过该窗口，不让整个 Scene 进程崩溃；
+- 配合模块 v3.1.17：亮屏标记独立为 `scenens_screen_on`，唤醒服务改为后台执行，避免前台采样被 `start-service` 阻塞。
+
+## v1.10.3
+
+- 移除通知过滤：不再吞掉 Scene 进程的任何通知，通知栏保持原样；
+- 移除 `WindowManagerGlobal.addView` 的异常吞没：悬浮窗添加失败会真实暴露，不再被静默隐藏；
+- 复刻 Scene 自身的 `ACCESSIBILITY_SERVICE` 事件，在前台代次变化/亮屏后让 Scene 按设置恢复悬浮窗，修复 `oq` 恢复流程在首个未开启监视器处提前 `break` 导致后续悬浮窗不恢复的问题；
+- `getEnabledAccessibilityServiceList` 改为在真实服务列表后追加 Scene 伪装项，不再丢弃系统中其它已启用的无障碍服务；
+- 配合模块 v3.1.16：模块不再手工启动 `AccessibilitySceneMode`，从源头消除未绑定服务产生的“辅助服务已失效”Toast。
+
 ## v1.10.2
 
 - hook Scene 的通知，过滤“辅助服务已失效/已关闭/请重新激活辅助服务”通知；

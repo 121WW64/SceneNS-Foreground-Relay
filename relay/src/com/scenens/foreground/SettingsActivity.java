@@ -216,7 +216,7 @@ public final class SettingsActivity extends Activity {
                 }
                 String result = runRoot(
                     "am force-stop com.omarea.vtools; sleep 3; "
-                    + "cmd activity start-service -n com.omarea.vtools/.AccessibilitySceneMode");
+                    + "cmd activity start-service -n com.omarea.vtools/.services.EditorFileService");
                 if (result == null) {
                     toastOnUi("重启 Scene 失败");
                 } else {

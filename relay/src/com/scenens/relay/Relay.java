@@ -2,15 +2,13 @@ package com.scenens.relay;
 
 import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
+import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.provider.Settings;
-import android.app.Notification;
-import android.app.NotificationManager;
-import android.os.Bundle;
 import java.util.ArrayList;
 import java.util.List;
 import android.os.Handler;
@@ -31,6 +29,7 @@ public final class Relay extends XposedModule {
         "/data/local/tmp/scenens_foreground"
     };
     private static final String FOREGROUND_REV_FILE = "/data/user/0/com.omarea.vtools/files/foreground_rev";
+    private static final String SCREEN_ON_REV_FILE = "/data/local/tmp/scenens_screen_on";
     private static final String FAKE_ACCESSIBILITY_FILE = "/data/local/tmp/scenens_fake_accessibility";
     private static volatile boolean fakeAccessibilityEnabled = false;
 
@@ -40,7 +39,8 @@ public final class Relay extends XposedModule {
         final ClassLoader cl = param.getClassLoader();
         installWindowGuard(cl);
         installAccessibilityFake(cl);
-        installAccessibilityWarningGuard(cl);
+        installStandbyGuard(cl);
+        installStandbyNotificationGuard(cl);
         Thread t = new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -70,6 +70,13 @@ public final class Relay extends XposedModule {
                     Field ff0lField = ff0.getDeclaredField("l");
                     ff0lField.setAccessible(true);
                     Object ff0l = ff0lField.get(null);
+                    Object ff0o = null;
+                    try {
+                        Field ff0oField = ff0.getDeclaredField("o");
+                        ff0oField.setAccessible(true);
+                        ff0o = ff0oField.get(null);
+                    } catch (Throwable ignored) {
+                    }
                     Class<?> ye0 = Class.forName("a.ye0", false, cl);
                     Method dispatch = ye0.getDeclaredMethod("a", ff0, HashMap.class);
                     dispatch.setAccessible(true);
@@ -77,11 +84,26 @@ public final class Relay extends XposedModule {
                     final Object finalU41c = u41c;
                     final Field finalU41e = u41e;
                     final Field finalU41d = u41d;
+                    final Object finalFf0o = ff0o;
                     float lastInterval = -1f;
                     long lastGeneration = -1L;
+                    long lastScreenOn = -1L;
                     while (true) {
                         fakeAccessibilityEnabled = readFakeAccessibilityFlag();
                         long generation = readForegroundGeneration();
+                        long screenOn = readScreenOnGeneration();
+                        if (screenOn != lastScreenOn) {
+                            lastScreenOn = screenOn;
+                            main.post(new Runnable() {
+                                @Override public void run() {
+                                    if (finalFf0o == null) return;
+                                    try {
+                                        dispatch.invoke(null, finalFf0o, null);
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
+                            });
+                        }
                         float interval = readInterval();
                         if (interval != lastInterval) {
                             lastInterval = interval;
@@ -104,8 +126,11 @@ public final class Relay extends XposedModule {
                                                 finalU41e.set(finalU41c, value);
                                                 finalU41d.set(finalU41c, "");
                                             }
-                                            dispatch.invoke(null, ff0l, null);
-                                                    } catch (Throwable ignored) {
+                                            try {
+                                                dispatch.invoke(null, ff0l, null);
+                                            } catch (Throwable ignored) {
+                                            }
+                                        } catch (Throwable ignored) {
                                         }
                                     }
                                 });
@@ -145,20 +170,21 @@ public final class Relay extends XposedModule {
                 @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
                     Object result = chain.proceed();
                     if (!fakeAccessibilityEnabled) return result;
+                    List<AccessibilityServiceInfo> merged = new ArrayList<>();
                     if (result instanceof List) {
-                        List<?> list = (List<?>) result;
-                        for (Object item : list) {
+                        for (Object item : (List<?>) result) {
                             if (item instanceof AccessibilityServiceInfo) {
-                                String id = ((AccessibilityServiceInfo) item).getId();
+                                AccessibilityServiceInfo info = (AccessibilityServiceInfo) item;
+                                String id = info.getId();
                                 if (id != null && id.contains("AccessibilitySceneMode")) {
                                     return result;
                                 }
+                                merged.add(info);
                             }
                         }
                     }
-                    List<AccessibilityServiceInfo> fake = new ArrayList<>();
-                    fake.add(makeFakeServiceInfo());
-                    return fake;
+                    merged.add(makeFakeServiceInfo());
+                    return merged;
                 }
             });
         } catch (Throwable ignored) {
@@ -224,31 +250,29 @@ public final class Relay extends XposedModule {
         }
     }
 
-    private void installAccessibilityWarningGuard(ClassLoader cl) {
+    private void installStandbyGuard(final ClassLoader cl) {
         try {
-            Method notify = NotificationManager.class.getDeclaredMethod(
-                "notify", String.class, int.class, Notification.class);
-            notify.setAccessible(true);
-            hook(notify).intercept(new XposedInterface.Hooker() {
+            final Class<?> yq = Class.forName("a.yq", false, cl);
+            final Method setMode = yq.getDeclaredMethod(
+                    "e", String.class, String.class, String.class);
+            final Method applyForeground = yq.getDeclaredMethod("f", String.class);
+            setMode.setAccessible(true);
+            applyForeground.setAccessible(true);
+            hook(setMode).intercept(new XposedInterface.Hooker() {
                 @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                    Object arg = chain.getArg(2);
-                    if (arg instanceof Notification && isAccessibilityWarning((Notification) arg)) {
-                        return null;
-                    }
-                    return chain.proceed();
-                }
-            });
-        } catch (Throwable ignored) {
-        }
-        try {
-            Method notify = NotificationManager.class.getDeclaredMethod(
-                "notify", int.class, Notification.class);
-            notify.setAccessible(true);
-            hook(notify).intercept(new XposedInterface.Hooker() {
-                @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                    Object arg = chain.getArg(1);
-                    if (arg instanceof Notification && isAccessibilityWarning((Notification) arg)) {
-                        return null;
+                    Object app = chain.getArg(1);
+                    if ("standby".equals(app)) {
+                        String pkg = readFirst();
+                        if (isUsableForeground(pkg)) {
+                            try {
+                                // Ignore "standby" when a real foreground app is known:
+                                // keep the app/mode instead of switching Scene to its
+                                // global standby profile.
+                                applyForeground.invoke(chain.getThisObject(), pkg);
+                                return null;
+                            } catch (Throwable ignored) {
+                            }
+                        }
                     }
                     return chain.proceed();
                 }
@@ -257,24 +281,35 @@ public final class Relay extends XposedModule {
         }
     }
 
-    private static boolean isAccessibilityWarning(Notification notification) {
-        Bundle extras = notification == null ? null : notification.extras;
-        if (extras == null) return false;
-        String[] keys = {
-            Notification.EXTRA_TITLE, Notification.EXTRA_TEXT,
-            Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT
-        };
-        for (String key : keys) {
-            CharSequence text = extras.getCharSequence(key);
-            if (text == null) continue;
-            String value = text.toString();
-            if (value.contains("辅助服务已失效")
-                    || value.contains("辅助服务已关闭")
-                    || value.contains("重新激活辅助服务")) {
-                return true;
-            }
+    private static boolean isUsableForeground(String pkg) {
+        if (pkg == null || !isValidPackage(pkg)) return false;
+        return !"com.android.systemui".equals(pkg)
+                && !"com.omarea.vtools".equals(pkg)
+                && !"NotificationShade".equals(pkg)
+                && !"StatusBar".equals(pkg);
+    }
+
+
+    private void installStandbyNotificationGuard(final ClassLoader cl) {
+        try {
+            Class<?> sm = Class.forName("a.sm", false, cl);
+            Method g = sm.getDeclaredMethod("g", String.class, String.class, String.class, String.class);
+            g.setAccessible(true);
+            hook(g).intercept(new XposedInterface.Hooker() {
+                @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                    java.util.List<Object> list = chain.getArgs();
+                    Object[] args = new Object[list.size()];
+                    for (int i = 0; i < args.length; i++) args[i] = list.get(i);
+                    if (args.length >= 2 && "standby".equals(args[0])) {
+                        String app = args[1] instanceof String ? (String) args[1] : null;
+                        String pkg = isUsableForeground(app) ? app : readFirst();
+                        args[0] = isUsableForeground(pkg) ? pkg : "android";
+                    }
+                    return chain.proceed(args);
+                }
+            });
+        } catch (Throwable ignored) {
         }
-        return false;
     }
 
     private ResolveInfo makeFakeResolveInfo() {
@@ -309,17 +344,50 @@ public final class Relay extends XposedModule {
         try {
             Class<?> wmg = Class.forName("android.view.WindowManagerGlobal", false, cl);
             for (final Method method : wmg.getDeclaredMethods()) {
-                if (!"addView".equals(method.getName())) continue;
+                String name = method.getName();
+                if (!"addView".equals(name)
+                        && !"removeView".equals(name)
+                        && !"removeViewImmediate".equals(name)) {
+                    continue;
+                }
                 method.setAccessible(true);
+                final boolean addView = "addView".equals(name);
                 hook(method).intercept(new XposedInterface.Hooker() {
                     @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                        if (!addView) {
+                            try {
+                                return chain.proceed();
+                            } catch (IllegalArgumentException ignored) {
+                                // A monitor add may have been skipped; Scene still
+                                // tries to remove it later. Do not kill the process.
+                                return null;
+                            }
+                        }
                         try {
                             return chain.proceed();
                         } catch (Throwable t) {
-                            if (t instanceof WindowManager.BadTokenException) {
-                                return null;
+                            if (!(t instanceof WindowManager.BadTokenException)) throw t;
+                            Object paramsArg = chain.getArg(1);
+                            Object viewArg = chain.getArg(0);
+                            if (paramsArg instanceof WindowManager.LayoutParams
+                                    && viewArg instanceof View) {
+                                WindowManager.LayoutParams lp = (WindowManager.LayoutParams) paramsArg;
+                                if (lp.type == 2032) {
+                                    View view = (View) viewArg;
+                                    if (Settings.canDrawOverlays(view.getContext())) {
+                                        // The accessibility service is not bound (or its
+                                        // token is stale). Fall back to the app overlay so
+                                        // the monitor window can still be attached.
+                                        lp.type = 2038;
+                                        try {
+                                            return chain.proceed();
+                                        } catch (Throwable ignored) {
+                                        }
+                                    }
+                                }
                             }
-                            throw t;
+                            // Never let one bad monitor window kill the Scene process.
+                            return null;
                         }
                     }
                 });
@@ -350,8 +418,16 @@ public final class Relay extends XposedModule {
     }
 
     private static long readForegroundGeneration() {
+        return readLongFile(FOREGROUND_REV_FILE);
+    }
+
+    private static long readScreenOnGeneration() {
+        return readLongFile(SCREEN_ON_REV_FILE);
+    }
+
+    private static long readLongFile(String path) {
         try {
-            File f = new File(FOREGROUND_REV_FILE);
+            File f = new File(path);
             if (!f.isFile()) return 0L;
             FileInputStream in = new FileInputStream(f);
             ByteArrayOutputStream out = new ByteArrayOutputStream();

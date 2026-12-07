@@ -34,21 +34,10 @@ java -cp "$R8_JAR" com.android.tools.r8.D8 --min-api 26 \
   --output "$OUT" $(find build/classes -name '*.class')
 
 AAPT2="${AAPT2:-aapt2}"
-ZIPALIGN="${ZIPALIGN:-zipalign}"
 APKSIGNER="${APKSIGNER:-apksigner}"
 
 $AAPT2 link -o build/unsigned.apk -I "$ANDROID_JAR" --manifest AndroidManifest.xml
-python3 - <<'PY'
-import zipfile, os
-src='build/unsigned.apk'; dst='build/unsigned2.apk'
-with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst,'w',zipfile.ZIP_DEFLATED) as z:
-    for i in zin.infolist():
-        z.writestr(i, zin.read(i.filename))
-    z.write('apk-out/classes.dex','classes.dex')
-    for n in ['META-INF/xposed/java_init.list','META-INF/xposed/module.prop','META-INF/xposed/scope.list']:
-        z.write(n,n)
-PY
-$ZIPALIGN -f 4 build/unsigned2.apk build/aligned.apk
+python3 pack_aligned.py build/unsigned.apk "$OUT/classes.dex" . build/packed.apk
 
 if [ ! -f debug.keystore ]; then
   keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
@@ -56,7 +45,7 @@ if [ ! -f debug.keystore ]; then
     -keyalg RSA -keysize 2048 -validity 10000 >/dev/null 2>&1
 fi
 $APKSIGNER sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
-  --out SceneForegroundRelay.apk build/aligned.apk
+  --out SceneForegroundRelay.apk build/packed.apk
 
 cp SceneForegroundRelay.apk ./SceneForegroundRelay.apk
 chmod 0644 ./SceneForegroundRelay.apk
