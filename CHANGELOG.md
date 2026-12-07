@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.10.1
+
+- 设置页新增完整能力范围声明；
+- Relay 读取 `foreground_rev` 代次，同包名也重新分发前台事件；
+- 配合模块 v3.1.15 修复熄屏亮屏后悬浮窗不刷新；
+- 保留 SettingsStore、应用内部 SharedPreferences 和软件自身 root 重启。
+
 ## v1.10.0
 
 - 新增 SettingsStore，统一管理开关、间隔和版本迁移；

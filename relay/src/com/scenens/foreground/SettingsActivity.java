@@ -11,6 +11,7 @@ import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -31,6 +32,8 @@ public final class SettingsActivity extends Activity {
         boolean fakeSaved = store.isFakeAccessibilityEnabled();
 
         int pad = dp(22);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, dp(28), pad, pad);
@@ -154,6 +157,28 @@ public final class SettingsActivity extends Activity {
         fakeHint.setPadding(0, dp(4), 0, 0);
         root.addView(fakeHint);
 
+        TextView scopeTitle = new TextView(this);
+        scopeTitle.setText("能力范围声明");
+        scopeTitle.setTextColor(Color.rgb(244, 247, 251));
+        scopeTitle.setTextSize(15);
+        scopeTitle.setPadding(0, dp(20), 0, dp(6));
+        root.addView(scopeTitle);
+
+        TextView scope = new TextView(this);
+        scope.setText("本软件只帮助 Scene 获取前台应用信息，不提供其他无障碍能力：\n"
+            + "不提供真实窗口树；\n"
+            + "不提供真实节点树；\n"
+            + "不提供文本/viewId 读取；\n"
+            + "不提供自动点击；\n"
+            + "不提供广告跳过；\n"
+            + "不提供自动授权；\n"
+            + "不提供真实无障碍事件。");
+        scope.setTextColor(Color.rgb(170, 182, 198));
+        scope.setTextSize(12);
+        scope.setLineSpacing(0f, 1.25f);
+        scope.setPadding(0, 0, 0, 0);
+        root.addView(scope);
+
         TextView foot = new TextView(this);
         foot.setText("保存到本应用，模块会同步给 Scene；不需要 root。");
         foot.setTextColor(Color.rgb(120, 132, 148));
@@ -161,7 +186,8 @@ public final class SettingsActivity extends Activity {
         foot.setPadding(0, dp(18), 0, 0);
         root.addView(foot);
 
-        setContentView(root);
+        scroll.addView(root);
+        setContentView(scroll);
     }
 
     private void applyInterval(float value, boolean isReset) {

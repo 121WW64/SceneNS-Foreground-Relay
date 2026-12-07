@@ -27,6 +27,7 @@ public final class Relay extends XposedModule {
         "/data/user/0/com.omarea.vtools/files/foreground",
         "/data/local/tmp/scenens_foreground"
     };
+    private static final String FOREGROUND_REV_FILE = "/data/user/0/com.omarea.vtools/files/foreground_rev";
     private static final String FAKE_ACCESSIBILITY_FILE = "/data/local/tmp/scenens_fake_accessibility";
     private static volatile boolean fakeAccessibilityEnabled = false;
 
@@ -73,8 +74,10 @@ public final class Relay extends XposedModule {
                     final Field finalU41e = u41e;
                     final Field finalU41d = u41d;
                     float lastInterval = -1f;
+                    long lastGeneration = -1L;
                     while (true) {
                         fakeAccessibilityEnabled = readFakeAccessibilityFlag();
+                        long generation = readForegroundGeneration();
                         float interval = readInterval();
                         if (interval != lastInterval) {
                             lastInterval = interval;
@@ -85,7 +88,8 @@ public final class Relay extends XposedModule {
                         }
                         if (pkg != null && pkg.length() > 0) {
                             Object current = au0j.get(null);
-                            if (!pkg.equals(current)) {
+                            if (!pkg.equals(current) || generation != lastGeneration) {
+                                lastGeneration = generation;
                                 final String value = pkg;
                                 main.post(new Runnable() {
                                     @Override public void run() {
@@ -286,6 +290,22 @@ public final class Relay extends XposedModule {
         } catch (Throwable ignored) {
         }
         return false;
+    }
+
+    private static long readForegroundGeneration() {
+        try {
+            File f = new File(FOREGROUND_REV_FILE);
+            if (!f.isFile()) return 0L;
+            FileInputStream in = new FileInputStream(f);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[32];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+            return Long.parseLong(out.toString("UTF-8").trim());
+        } catch (Throwable ignored) {
+        }
+        return 0L;
     }
 
     private float readInterval() {
