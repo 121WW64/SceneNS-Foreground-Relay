@@ -47,6 +47,5 @@ fi
 $APKSIGNER sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
   --out SceneForegroundRelay.apk build/packed.apk
 
-cp SceneForegroundRelay.apk ./SceneForegroundRelay.apk
-chmod 0644 ./SceneForegroundRelay.apk
+chmod 0644 SceneForegroundRelay.apk
 echo "built SceneForegroundRelay.apk"

@@ -2,15 +2,28 @@ package com.scenens.foreground;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
+import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -21,173 +34,495 @@ import java.io.InputStreamReader;
 import java.util.Locale;
 
 public final class SettingsActivity extends Activity {
-    private EditText input;
+    private static final String MODULE_URL = "https://github.com/121WW64/SceneNS-NoMount";
+    private static final String RELAY_URL = "https://github.com/121WW64/SceneNS-Foreground-Relay";
+    private static final float[] PRESETS = {0.2f, 0.5f, 1.0f, 2.0f};
+    private static final String[] PRESET_LABELS = {"0.2 秒", "0.5 秒", "1 秒", "2 秒", "自定义"};
+
     private SettingsStore store;
+    private Ui ui;
+    private Handler handler;
+
+    private LinearLayout statusCard;
+    private View statusDot;
+    private TextView statusTitle;
+    private TextView statusSubtitle;
+    private TextView statusForeground;
+    private TextView statusScene;
+    private TextView statusFake;
+    private TextView statusInterval;
+
+    private TextView intervalValue;
+    private final TextView[] chips = new TextView[5];
+
+    private Switch fakeSwitch;
+    private boolean updatingSwitch = false;
+
+    private LinearLayout restartRow;
+    private TextView restartSubtitle;
+    private TextView restartArrow;
+    private ProgressBar restartProgress;
+    private boolean restarting = false;
+    private Boolean lastConnected = null;
+
+    private final Runnable refreshRunnable = new Runnable() {
+        @Override public void run() {
+            refreshStatus();
+            handler.postDelayed(this, 1200L);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
         store = new SettingsStore(this);
-        float saved = store.getInterval();
-        boolean fakeSaved = store.isFakeAccessibilityEnabled();
+        ui = new Ui(this);
+        handler = new Handler(Looper.getMainLooper());
+        applySystemBars();
+        buildUi();
+        updateIntervalUi(store.getInterval());
+        refreshStatus();
+    }
 
-        int pad = dp(22);
+    @Override
+    protected void onResume() {
+        super.onResume();
+        handler.removeCallbacks(refreshRunnable);
+        handler.post(refreshRunnable);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(refreshRunnable);
+    }
+
+    private void applySystemBars() {
+        Window window = getWindow();
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        window.setStatusBarColor(ui.bg);
+        window.setNavigationBarColor(ui.bg);
+        View decor = window.getDecorView();
+        int flags = decor.getSystemUiVisibility();
+        if (ui.dark) {
+            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        } else {
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            if (ui.dark) {
+                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            } else {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+        }
+        decor.setSystemUiVisibility(flags);
+    }
+
+    private void buildUi() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, dp(28), pad, pad);
-        root.setBackgroundColor(Color.rgb(9, 13, 20));
+        scroll.setClipToPadding(false);
+        scroll.setBackgroundColor(ui.bg);
 
-        TextView title = new TextView(this);
-        title.setText("SceneNS 前台转接");
-        title.setTextColor(Color.rgb(244, 247, 251));
-        title.setTextSize(24);
-        root.addView(title);
+        LinearLayout root = ui.vertical();
+        root.setPadding(ui.dp(16f), ui.dp(14f), ui.dp(16f), ui.dp(32f));
 
-        Button restartButton = new Button(this);
-        restartButton.setText("重启 Scene");
-        restartButton.setAllCaps(false);
-        restartButton.setTextColor(Color.WHITE);
-        restartButton.setBackgroundColor(Color.rgb(36, 120, 92));
-        restartButton.setPadding(0, dp(10), 0, dp(4));
-        restartButton.setOnClickListener(new View.OnClickListener() {
+        /* Header */
+        LinearLayout header = ui.vertical();
+        header.addView(ui.text("SceneNS 前台转接", 26f, ui.textPrimary, true));
+        LinearLayout metaRow = ui.horizontal();
+        metaRow.setPadding(0, ui.dp(4f), 0, 0);
+        TextView subtitle = ui.text("LSPosed 模块 · 依赖 SceneNS NoMount 模块",
+                13f, ui.textSecondary, false);
+        metaRow.addView(subtitle, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        metaRow.addView(ui.text("v" + versionName(), 12f, ui.textTertiary, false));
+        header.addView(metaRow);
+        root.addView(header);
+
+        /* Status */
+        root.addView(ui.sectionTitle("状态"));
+        buildStatusCard(root);
+
+        /* Interval */
+        root.addView(ui.sectionTitle("前台采样"));
+        buildIntervalCard(root);
+
+        /* Accessibility */
+        root.addView(ui.sectionTitle("无障碍"));
+        buildAccessibilityCard(root);
+
+        /* Scene control */
+        root.addView(ui.sectionTitle("Scene 控制"));
+        buildSceneCard(root);
+
+        /* Capability */
+        root.addView(ui.sectionTitle("能力范围声明"));
+        buildCapabilityCard(root);
+
+        /* Dependency / about */
+        root.addView(ui.sectionTitle("依赖与关于"));
+        buildAboutCard(root);
+
+        TextView footer = ui.text("设置保存在本应用 SharedPreferences，模块以 root 读取并同步 · 不需要 root",
+                12f, ui.textTertiary, false);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(ui.dp(8f), ui.dp(20f), ui.dp(8f), 0);
+        root.addView(footer);
+
+        scroll.addView(root);
+        setContentView(scroll);
+    }
+
+    private void buildStatusCard(LinearLayout root) {
+        statusCard = ui.card();
+        statusCard.setClickable(true);
+        statusCard.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                restartSceneWithRoot();
+                openUrl(MODULE_URL);
             }
         });
-        root.addView(restartButton);
 
-        TextView hint = new TextView(this);
-        hint.setText("设置每隔多少秒把当前前台包名发送给 Scene。默认 0.5 秒。");
-        hint.setTextColor(Color.rgb(170, 182, 198));
-        hint.setTextSize(13);
-        hint.setPadding(0, dp(10), 0, dp(22));
-        root.addView(hint);
+        LinearLayout head = ui.horizontal();
+        head.setPadding(ui.dp(18f), ui.dp(15f), ui.dp(18f), ui.dp(4f));
+        statusDot = ui.dot(ui.danger);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(ui.dp(9f), ui.dp(9f));
+        dotLp.rightMargin = ui.dp(8f);
+        head.addView(statusDot, dotLp);
+        statusTitle = ui.text("检查依赖…", 15f, ui.textPrimary, true);
+        head.addView(statusTitle);
+        statusCard.addView(head);
 
-        TextView label = new TextView(this);
-        label.setText("发送间隔（秒）");
-        label.setTextColor(Color.rgb(210, 220, 232));
-        label.setTextSize(14);
-        root.addView(label);
+        statusSubtitle = ui.text("", 13f, ui.textSecondary, false);
+        statusSubtitle.setPadding(ui.dp(18f), ui.dp(2f), ui.dp(18f), ui.dp(12f));
+        statusCard.addView(statusSubtitle);
 
-        input = new EditText(this);
-        input.setSingleLine(true);
-        input.setText(String.format(Locale.US, "%.1f", saved));
-        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        input.setTextColor(Color.rgb(244, 247, 251));
-        input.setHintTextColor(Color.rgb(120, 132, 148));
-        input.setHint("0.5");
-        input.setPadding(dp(12), dp(10), dp(12), dp(10));
-        input.setBackgroundColor(Color.rgb(22, 29, 40));
-        root.addView(input, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT));
+        statusCard.addView(insetDivider());
+        statusForeground = valueText();
+        statusCard.addView(infoRow("当前前台", statusForeground));
+        statusCard.addView(insetDivider());
+        statusScene = valueText();
+        statusCard.addView(infoRow("Scene 进程", statusScene));
+        statusCard.addView(insetDivider());
+        statusFake = valueText();
+        statusCard.addView(infoRow("无障碍伪装", statusFake));
+        statusCard.addView(insetDivider());
+        statusInterval = valueText();
+        statusCard.addView(infoRow("采样间隔", statusInterval));
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setPadding(0, dp(22), 0, 0);
+        root.addView(statusCard, ui.matchWrap(0));
+    }
 
-        Button resetButton = new Button(this);
-        resetButton.setText("恢复默认");
-        resetButton.setAllCaps(false);
-        resetButton.setOnClickListener(new View.OnClickListener() {
+    private void buildIntervalCard(LinearLayout root) {
+        LinearLayout card = ui.card();
+
+        intervalValue = valueText();
+        LinearLayout intervalRow = settingRow("采样间隔",
+                "读取当前前台并发送给 Scene 的周期", intervalValue, false);
+        card.addView(intervalRow);
+        card.addView(insetDivider());
+
+        LinearLayout presets = ui.horizontal();
+        presets.setPadding(ui.dp(14f), ui.dp(10f), ui.dp(14f), ui.dp(4f));
+        for (int i = 0; i < PRESET_LABELS.length; i++) {
+            final int index = i;
+            TextView chip = new TextView(this);
+            chip.setText(PRESET_LABELS[i]);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setClickable(true);
+            chip.setFocusable(true);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ui.dp(40f), 1f);
+            lp.leftMargin = ui.dp(3f);
+            lp.rightMargin = ui.dp(3f);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (index < PRESETS.length) {
+                        applyInterval(PRESETS[index], false);
+                    } else {
+                        showCustomIntervalDialog();
+                    }
+                }
+            });
+            chips[i] = chip;
+            presets.addView(chip, lp);
+        }
+        card.addView(presets);
+
+        TextView hint = ui.text("间隔越短越及时；0.5 秒为推荐值，可自定义 0.1–3600 秒。",
+                12f, ui.textSecondary, false);
+        hint.setPadding(ui.dp(18f), ui.dp(2f), ui.dp(18f), ui.dp(6f));
+        card.addView(hint);
+
+        LinearLayout resetRow = ui.horizontal();
+        resetRow.setPadding(ui.dp(18f), ui.dp(10f), ui.dp(18f), ui.dp(12f));
+        resetRow.setClickable(true);
+        resetRow.setBackground(ui.rippleOnly());
+        resetRow.addView(ui.text("恢复默认（0.5 秒）", 14f, ui.accent, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        resetRow.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 applyInterval(SettingsStore.DEFAULT_INTERVAL, true);
             }
         });
+        card.addView(resetRow);
 
-        Button saveButton = new Button(this);
-        saveButton.setText("保存");
-        saveButton.setAllCaps(false);
-        saveButton.setOnClickListener(new View.OnClickListener() {
+        root.addView(card, ui.matchWrap(0));
+    }
+
+    private void buildAccessibilityCard(LinearLayout root) {
+        LinearLayout card = ui.card();
+        fakeSwitch = new Switch(this);
+        fakeSwitch.setShowText(false);
+        fakeSwitch.setChecked(store.isFakeAccessibilityEnabled());
+
+        LinearLayout row = settingRow("伪装已有无障碍权限",
+                "让 Scene 认为自己已拥有无障碍权限", fakeSwitch, true);
+        row.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                String text = input.getText().toString().trim();
-                float value;
-                try {
-                    value = Float.parseFloat(text);
-                } catch (Exception e) {
-                    toast("请输入有效数字");
-                    return;
-                }
-                if (value < SettingsStore.MIN_INTERVAL || value > SettingsStore.MAX_INTERVAL) {
-                    toast("范围：0.1 到 3600 秒");
-                    return;
-                }
-                applyInterval(value, false);
+                fakeSwitch.toggle();
             }
         });
+        card.addView(row);
 
-        actions.addView(resetButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        actions.addView(saveButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        root.addView(actions);
+        TextView hint = ui.text("只提供前台包名信息，不提供真实窗口树、节点树、文本/viewId、点击、广告跳过、自动授权或真实无障碍事件。",
+                12.5f, ui.textSecondary, false);
+        hint.setPadding(ui.dp(18f), 0, ui.dp(18f), ui.dp(14f));
+        hint.setLineSpacing(0f, 1.2f);
+        card.addView(hint);
 
-        Switch fakeSwitch = new Switch(this);
-        fakeSwitch.setText("伪装已有无障碍权限");
-        fakeSwitch.setTextColor(Color.rgb(244, 247, 251));
-        fakeSwitch.setTextSize(14);
-        fakeSwitch.setPadding(0, dp(24), 0, dp(4));
-        fakeSwitch.setChecked(fakeSaved);
-        final boolean[] updatingSwitch = new boolean[]{false};
-        fakeSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                if (updatingSwitch[0]) return;
+        fakeSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean isChecked) {
+                if (updatingSwitch) return;
                 if (!store.setFakeAccessibilityEnabled(isChecked)) {
-                    updatingSwitch[0] = true;
+                    updatingSwitch = true;
                     buttonView.setChecked(!isChecked);
-                    updatingSwitch[0] = false;
+                    updatingSwitch = false;
                     toast("保存失败");
                     return;
                 }
+                refreshStatus();
                 new AlertDialog.Builder(SettingsActivity.this)
-                    .setTitle("需要重启 Scene")
-                    .setMessage(isChecked
-                        ? "已开启无障碍伪装。请重启 Scene，让它重新检查无障碍状态。"
-                        : "已关闭无障碍伪装。请重启 Scene，让它恢复真实的无障碍状态检查。")
-                    .setPositiveButton("知道了", null)
-                    .show();
+                        .setTitle("需要重启 Scene")
+                        .setMessage(isChecked
+                                ? "已开启无障碍伪装。重启 Scene 后才会完全生效。"
+                                : "已关闭无障碍伪装。重启 Scene 后才会完全生效。")
+                        .setNegativeButton("稍后", null)
+                        .setPositiveButton("重启 Scene", new DialogInterface.OnClickListener() {
+                            @Override public void onClick(DialogInterface dialog, int which) {
+                                startRestartScene();
+                            }
+                        })
+                        .show();
             }
         });
-        root.addView(fakeSwitch);
 
-        TextView fakeHint = new TextView(this);
-        fakeHint.setText("默认关闭。切换后立即保存；Scene 需要重启才会完全生效。");
-        fakeHint.setTextColor(Color.rgb(120, 132, 148));
-        fakeHint.setTextSize(12);
-        fakeHint.setPadding(0, dp(4), 0, 0);
-        root.addView(fakeHint);
+        root.addView(card, ui.matchWrap(0));
+    }
 
-        TextView scopeTitle = new TextView(this);
-        scopeTitle.setText("能力范围声明");
-        scopeTitle.setTextColor(Color.rgb(244, 247, 251));
-        scopeTitle.setTextSize(15);
-        scopeTitle.setPadding(0, dp(20), 0, dp(6));
-        root.addView(scopeTitle);
+    private void buildSceneCard(LinearLayout root) {
+        LinearLayout card = ui.card();
+        restartRow = ui.horizontal();
+        restartRow.setPadding(ui.dp(18f), ui.dp(12f), ui.dp(18f), ui.dp(12f));
+        restartRow.setMinimumHeight(ui.dp(56f));
+        restartRow.setClickable(true);
+        restartRow.setBackground(ui.rippleOnly());
 
-        TextView scope = new TextView(this);
-        scope.setText("本软件只帮助 Scene 获取前台应用信息，不提供其他无障碍能力：\n"
-            + "不提供真实窗口树；\n"
-            + "不提供真实节点树；\n"
-            + "不提供文本/viewId 读取；\n"
-            + "不提供自动点击；\n"
-            + "不提供广告跳过；\n"
-            + "不提供自动授权；\n"
-            + "不提供真实无障碍事件。");
-        scope.setTextColor(Color.rgb(170, 182, 198));
-        scope.setTextSize(12);
-        scope.setLineSpacing(0f, 1.25f);
-        scope.setPadding(0, 0, 0, 0);
-        root.addView(scope);
+        LinearLayout col = ui.vertical();
+        col.addView(ui.text("重启 Scene", 16f, ui.textPrimary, false));
+        restartSubtitle = ui.text("强制结束并后台拉起 Scene（需要 root 授权）",
+                12.5f, ui.textSecondary, false);
+        restartSubtitle.setPadding(0, ui.dp(2f), 0, 0);
+        col.addView(restartSubtitle);
+        restartRow.addView(col, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView foot = new TextView(this);
-        foot.setText("保存到本应用，模块会同步给 Scene；不需要 root。");
-        foot.setTextColor(Color.rgb(120, 132, 148));
-        foot.setTextSize(12);
-        foot.setPadding(0, dp(18), 0, 0);
-        root.addView(foot);
+        FrameLayout rightBox = new FrameLayout(this);
+        restartArrow = ui.text("›", 22f, ui.textTertiary, false);
+        restartArrow.setGravity(Gravity.CENTER);
+        rightBox.addView(restartArrow, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER));
+        restartProgress = new ProgressBar(this);
+        restartProgress.setIndeterminate(true);
+        restartProgress.setVisibility(View.GONE);
+        FrameLayout.LayoutParams progressLp = new FrameLayout.LayoutParams(
+                ui.dp(20f), ui.dp(20f), Gravity.CENTER);
+        rightBox.addView(restartProgress, progressLp);
+        restartRow.addView(rightBox, new LinearLayout.LayoutParams(ui.dp(28f), ui.dp(28f)));
+        restartRow.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startRestartScene();
+            }
+        });
+        card.addView(restartRow);
+        root.addView(card, ui.matchWrap(0));
+    }
 
-        scroll.addView(root);
-        setContentView(scroll);
+    private void buildCapabilityCard(LinearLayout root) {
+        LinearLayout card = ui.card();
+        TextView intro = ui.text("本软件只帮助 Scene 获取前台应用信息，不提供其他无障碍能力：",
+                13.5f, ui.textSecondary, false);
+        intro.setPadding(ui.dp(18f), ui.dp(14f), ui.dp(18f), ui.dp(6f));
+        intro.setLineSpacing(0f, 1.2f);
+        card.addView(intro);
+
+        addCapabilityRow(card, "✓", "前台包名、代次与亮屏刷新", ui.success);
+        addCapabilityRow(card, "✕", "真实窗口树", ui.danger);
+        addCapabilityRow(card, "✕", "真实节点树", ui.danger);
+        addCapabilityRow(card, "✕", "文本 / viewId 读取", ui.danger);
+        addCapabilityRow(card, "✕", "自动点击、广告跳过、自动授权", ui.danger);
+        addCapabilityRow(card, "✕", "真实无障碍事件", ui.danger);
+
+        root.addView(card, ui.matchWrap(0));
+    }
+
+    private void addCapabilityRow(LinearLayout card, String mark, String text, int markColor) {
+        LinearLayout row = ui.horizontal();
+        row.setPadding(ui.dp(18f), ui.dp(5f), ui.dp(18f), ui.dp(5f));
+        TextView m = ui.text(mark, 14f, markColor, true);
+        m.setGravity(Gravity.CENTER);
+        row.addView(m, new LinearLayout.LayoutParams(ui.dp(22f),
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        row.addView(ui.text(text, 13.5f, ui.textSecondary, false),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(row);
+    }
+
+    private void buildAboutCard(LinearLayout root) {
+        LinearLayout card = ui.card();
+
+        card.addView(linkRow("SceneNS NoMount 模块",
+                "必需依赖 · github.com/121WW64/SceneNS-NoMount", MODULE_URL));
+        card.addView(insetDivider());
+        card.addView(linkRow("SceneNS Foreground Relay",
+                "本软件源码与更新 · github.com/121WW64/SceneNS-Foreground-Relay", RELAY_URL));
+        card.addView(insetDivider());
+
+        TextView notice = ui.text("仅安装本软件无法工作：前台包名由 SceneNS NoMount 模块（v3.1.18+）采集，并由原生 Binder 守护进程写入 Scene 私有目录。",
+                12.5f, ui.textSecondary, false);
+        notice.setPadding(ui.dp(18f), ui.dp(12f), ui.dp(18f), ui.dp(14f));
+        notice.setLineSpacing(0f, 1.25f);
+        card.addView(notice);
+
+        root.addView(card, ui.matchWrap(0));
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* UI helpers                                                       */
+    /* ---------------------------------------------------------------- */
+
+    private TextView valueText() {
+        TextView v = ui.text("—", 14f, ui.textSecondary, false);
+        v.setGravity(Gravity.END);
+        v.setSingleLine(true);
+        v.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        return v;
+    }
+
+    private View insetDivider() {
+        View v = ui.divider();
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, ui.dp(0.7f)));
+        lp.leftMargin = ui.dp(18f);
+        lp.rightMargin = ui.dp(18f);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    private LinearLayout infoRow(String label, TextView value) {
+        LinearLayout row = ui.horizontal();
+        row.setPadding(ui.dp(18f), ui.dp(12f), ui.dp(18f), ui.dp(12f));
+        row.addView(ui.text(label, 14f, ui.textSecondary, false),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams valueLp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f);
+        valueLp.leftMargin = ui.dp(10f);
+        row.addView(value, valueLp);
+        return row;
+    }
+
+    private LinearLayout settingRow(String title, String subtitle, View right, boolean clickable) {
+        LinearLayout row = ui.horizontal();
+        row.setPadding(ui.dp(18f), ui.dp(12f), ui.dp(18f), ui.dp(12f));
+        row.setMinimumHeight(ui.dp(56f));
+
+        LinearLayout col = ui.vertical();
+        col.addView(ui.text(title, 16f, ui.textPrimary, false));
+        if (subtitle != null) {
+            TextView s = ui.text(subtitle, 12.5f, ui.textSecondary, false);
+            s.setPadding(0, ui.dp(2f), 0, 0);
+            col.addView(s);
+        }
+        row.addView(col, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (right != null) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = ui.dp(10f);
+            row.addView(right, lp);
+        }
+        if (clickable) {
+            row.setClickable(true);
+            row.setBackground(ui.rippleOnly());
+        }
+        return row;
+    }
+
+    private LinearLayout linkRow(String title, String subtitle, final String url) {
+        LinearLayout row = ui.horizontal();
+        row.setPadding(ui.dp(18f), ui.dp(12f), ui.dp(18f), ui.dp(12f));
+        row.setMinimumHeight(ui.dp(56f));
+        row.setClickable(true);
+        row.setBackground(ui.rippleOnly());
+
+        LinearLayout col = ui.vertical();
+        col.addView(ui.text(title, 16f, ui.textPrimary, false));
+        TextView s = ui.text(subtitle, 12.5f, ui.textSecondary, false);
+        s.setPadding(0, ui.dp(2f), 0, 0);
+        col.addView(s);
+        row.addView(col, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(ui.text("›", 22f, ui.textTertiary, false));
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                openUrl(url);
+            }
+        });
+        return row;
+    }
+
+    private void styleChip(TextView chip, boolean selected) {
+        chip.setBackground(selected
+                ? ui.selectable(ui.accent, ui.chipRadius)
+                : ui.selectable(ui.chipBg, ui.chipRadius));
+        chip.setTextColor(selected ? selectedChipTextColor() : ui.textPrimary);
+        chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+    }
+
+    private int selectedChipTextColor() {
+        double luminance = (0.299 * Color.red(ui.accent)
+                + 0.587 * Color.green(ui.accent)
+                + 0.114 * Color.blue(ui.accent)) / 255.0;
+        return luminance > 0.62 ? 0xFF111113 : Color.WHITE;
+    }
+
+    private void updateIntervalUi(float value) {
+        String text = formatSeconds(value);
+        if (intervalValue != null) intervalValue.setText(text);
+        if (statusInterval != null) statusInterval.setText(text);
+        boolean matched = false;
+        for (int i = 0; i < PRESETS.length; i++) {
+            boolean selected = Math.abs(value - PRESETS[i]) < 0.001f;
+            if (selected) matched = true;
+            if (chips[i] != null) styleChip(chips[i], selected);
+        }
+        if (chips[PRESETS.length] != null) styleChip(chips[PRESETS.length], !matched);
     }
 
     private void applyInterval(float value, boolean isReset) {
@@ -197,33 +532,168 @@ public final class SettingsActivity extends Activity {
             return;
         }
         float actual = store.getInterval();
-        String formatted = String.format(Locale.US, "%.1f", actual);
-        input.setText(formatted);
+        updateIntervalUi(actual);
         if (isReset) {
-            toast("已恢复默认 0.5 秒");
+            toast("已恢复默认 " + formatSeconds(actual));
         } else {
-            toast("保存成功：" + formatted + " 秒");
+            toast("已保存：" + formatSeconds(actual));
         }
     }
 
-    private void restartSceneWithRoot() {
+    private void showCustomIntervalDialog() {
+        LinearLayout box = ui.vertical();
+        box.setPadding(ui.dp(20f), ui.dp(8f), ui.dp(20f), 0);
+
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        input.setText(formatPlain(store.getInterval()));
+        input.setSelectAllOnFocus(true);
+        input.setTextColor(ui.textPrimary);
+        input.setHintTextColor(ui.textTertiary);
+        input.setHint("0.5");
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+        input.setPadding(ui.dp(14f), ui.dp(12f), ui.dp(14f), ui.dp(12f));
+        input.setBackground(ui.round(ui.chipBg, ui.chipRadius));
+        box.addView(input, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView hint = ui.text("范围 0.1–3600 秒，默认 0.5 秒。", 12f, ui.textSecondary, false);
+        hint.setPadding(ui.dp(2f), ui.dp(8f), 0, 0);
+        box.addView(hint);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("自定义采样间隔")
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", null)
+                .create();
+        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override public void onShow(DialogInterface d) {
+                Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                save.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        String text = input.getText().toString().trim();
+                        float value;
+                        try {
+                            value = Float.parseFloat(text);
+                        } catch (Exception e) {
+                            toast("请输入有效数字");
+                            return;
+                        }
+                        if (Float.isNaN(value) || Float.isInfinite(value)
+                                || value < SettingsStore.MIN_INTERVAL
+                                || value > SettingsStore.MAX_INTERVAL) {
+                            toast("范围：0.1 到 3600 秒");
+                            return;
+                        }
+                        applyInterval(value, false);
+                        dialog.dismiss();
+                    }
+                });
+            }
+        });
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        }
+    }
+
+    private void refreshStatus() {
+        if (statusCard == null) return;
+        ModuleStatus status = ModuleStatus.read(getFilesDir());
+        if (lastConnected == null || lastConnected != status.connected) {
+            lastConnected = status.connected;
+            statusCard.setBackground(status.connected
+                    ? ui.selectable(ui.card, ui.radius)
+                    : ui.selectable(ui.warnBg, ui.radius));
+            setDotColor(statusDot, status.connected ? ui.success : ui.warnTitle);
+        }
+        if (status.connected) {
+            statusTitle.setText("依赖模块已连接");
+            statusTitle.setTextColor(ui.textPrimary);
+            statusSubtitle.setText("SceneNS NoMount 正在提供前台与亮屏信息（点按查看模块）。");
+            statusSubtitle.setTextColor(ui.textSecondary);
+            statusForeground.setText(status.foreground != null ? status.foreground : "—");
+            statusScene.setText(status.sceneAlive ? "运行中" : "未运行");
+            statusScene.setTextColor(status.sceneAlive ? ui.success : ui.danger);
+        } else {
+            statusTitle.setText("未检测到依赖模块");
+            statusTitle.setTextColor(ui.warnTitle);
+            statusSubtitle.setText("前台转接无法工作。请刷入 SceneNS NoMount v3.1.18+ 模块并重启设备（点按查看模块）。");
+            statusSubtitle.setTextColor(ui.warnText);
+            statusForeground.setText("—");
+            statusForeground.setTextColor(ui.textSecondary);
+            statusScene.setText("—");
+            statusScene.setTextColor(ui.textSecondary);
+        }
+        if (status.connected) {
+            statusForeground.setTextColor(ui.textSecondary);
+        }
+        statusFake.setText(store.isFakeAccessibilityEnabled() ? "已开启" : "已关闭");
+        statusFake.setTextColor(store.isFakeAccessibilityEnabled() ? ui.accent : ui.textSecondary);
+        statusInterval.setText(formatSeconds(store.getInterval()));
+    }
+
+    private void setDotColor(View view, int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(color);
+        view.setBackground(d);
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* Root actions                                                     */
+    /* ---------------------------------------------------------------- */
+
+    private void startRestartScene() {
+        if (restarting) return;
+        restarting = true;
+        setRestartBusy(true);
         new Thread(new Runnable() {
             @Override public void run() {
                 String id = runRoot("id");
+                final String message;
                 if (id == null || !id.contains("uid=0")) {
-                    toastOnUi("软件未获得 root 授权，重启 Scene 未执行");
-                    return;
-                }
-                String result = runRoot(
-                    "am force-stop com.omarea.vtools; sleep 3; "
-                    + "cmd activity start-service -n com.omarea.vtools/.services.EditorFileService");
-                if (result == null) {
-                    toastOnUi("重启 Scene 失败");
+                    message = "软件未获得 root 授权，重启 Scene 未执行";
                 } else {
-                    toastOnUi("重启 Scene 成功");
+                    String result = runRoot(
+                            "am force-stop com.omarea.vtools; sleep 3; "
+                            + "cmd activity start-service -n com.omarea.vtools/.services.EditorFileService; "
+                            + "echo OK");
+                    if (result == null || !result.contains("OK")) {
+                        message = "重启 Scene 失败";
+                    } else {
+                        message = "重启 Scene 成功";
+                    }
                 }
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        restarting = false;
+                        setRestartBusy(false);
+                        toast(message);
+                        handler.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                refreshStatus();
+                            }
+                        }, 1500L);
+                    }
+                });
             }
         }, "SceneRootRestart").start();
+    }
+
+    private void setRestartBusy(boolean busy) {
+        if (restartArrow != null) restartArrow.setVisibility(busy ? View.GONE : View.VISIBLE);
+        if (restartProgress != null) restartProgress.setVisibility(busy ? View.VISIBLE : View.GONE);
+        if (restartRow != null) restartRow.setEnabled(!busy);
+        if (restartSubtitle != null) {
+            restartSubtitle.setText(busy
+                    ? "正在重启 Scene…"
+                    : "强制结束并后台拉起 Scene（需要 root 授权）");
+        }
     }
 
     private String runRoot(String command) {
@@ -244,19 +714,38 @@ public final class SettingsActivity extends Activity {
         }
     }
 
-    private void toastOnUi(final String text) {
-        runOnUiThread(new Runnable() {
-            @Override public void run() {
-                toast(text);
-            }
-        });
+    private void openUrl(String url) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            startActivity(intent);
+        } catch (Throwable ignored) {
+            toast("无法打开链接");
+        }
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable ignored) {
+            return "1.11.0";
+        }
+    }
+
+    private String formatSeconds(float value) {
+        if (Math.abs(value - Math.round(value)) < 0.001f) {
+            return Math.round(value) + " 秒";
+        }
+        return String.format(Locale.US, "%.1f", value) + " 秒";
+    }
+
+    private String formatPlain(float value) {
+        if (Math.abs(value - Math.round(value)) < 0.001f) {
+            return String.valueOf(Math.round(value));
+        }
+        return String.format(Locale.US, "%.1f", value);
     }
 
     private void toast(String text) {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
-    }
-
-    private int dp(int value) {
-        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 }

@@ -1,55 +1,39 @@
 # SceneNS Foreground Relay
 
-当前版本：**v1.10.5**
+当前版本：**v1.11.0**
 
-SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把外部写入的前台包名注入 Scene。
+SceneNS Foreground Relay 是一个 **LSPosed 模块**，用于把 SceneNS NoMount 模块采集的前台包名注入 Scene。
+
+> ## ⚠️ 必须依赖 SceneNS NoMount 模块
+>
+> **本软件必须与 [SceneNS NoMount](https://github.com/121WW64/SceneNS-NoMount) 模块（v3.1.18+）配合使用，单独安装本 APK 无法工作。**
+>
+> - 前台包名、代次、亮屏标记由模块侧的原生 Binder 守护进程 `scene-fg` 采集并写入 Scene 私有目录；
+> - 本软件只负责在 Scene 进程内把已经采集到的前台信息注入 Scene；
+> - 未安装 / 未启用 SceneNS NoMount 模块时，Scene 拿不到任何前台信息，前台转接不会工作；
+> - 完整安装顺序见下方 [安装](#安装)，设置页也会实时显示模块依赖状态。
 
 它不依赖具体 root 管理器：只要设备运行 **LSPosed**，在 Magisk、KernelSU、SukiSU、APatch 等环境下都可以使用。
 
 ## 依赖
 
-- **SceneNS NoMount v3.1.3+**：负责生产当前前台包名文件；  
-  https://github.com/121WW64/SceneNS-NoMount
-- **LSPosed**：运行本 helper；
-- **root**：仅用于把设置写入 `/data/local/tmp/scenens_interval`。
+| 组件 | 要求 | 说明 |
+|---|---|---|
+| **SceneNS NoMount** | **v3.1.18+（必需）** | 采集当前前台包名/代次/亮屏标记；未安装则本软件无法工作：[121WW64/SceneNS-NoMount](https://github.com/121WW64/SceneNS-NoMount) |
+| **NoMount** | v2.3.1+ | SceneNS NoMount 模块的前置依赖 |
+| **LSPosed** | libxposed API 101 | 运行本模块；作用域只勾选 Scene（`com.omarea.vtools`） |
+| **root** | 可选 | 仅设置页“重启 Scene”按钮需要；保存设置不需要 root |
 
-### 保存时的 root 检测
+### 依赖声明位置
 
-点击保存或恢复默认时，会先执行：
-
-```sh
-su -c id
-```
-
-确认输出包含：
-
-```text
-uid=0
-```
-
-然后才会写入 `/data/local/tmp/scenens_interval`。
-
-- 成功：提示“保存成功：X 秒”或“已恢复默认 0.5 秒”；
-- 无 root：提示“保存失败：未检测到 root 权限”；
-- root 已授权但写入失败：提示“保存失败：root 已授权，但写入配置文件失败”。
-
-### 保存为什么需要 root
-
-设置文件位于：
-
-```text
-/data/local/tmp/scenens_interval
-```
-
-该目录属于 Android shell/tmp 区域，普通 App UID 不能直接写入。
-因此“保存”会调用 `su -c` 写入文件并设置 `0644`，让 Scene 进程可以读取。
-
-root 只用于保存这个间隔配置，不用于前台注入本身。
-如果拒绝 root 授权，保存不会更新实际间隔，helper 继续使用默认 0.5 秒。
+- 本 README 顶部声明（GitHub 主页面）；
+- GitHub 仓库描述与 Release 说明；
+- LSPosed 管理器中的模块描述（`AndroidManifest.xml` 的 `xposeddescription`）；
+- 设置页“依赖与关于”卡片及顶部“依赖模块已连接 / 未检测到依赖模块”状态卡片。
 
 ## 能力范围声明
 
-安装本版本后，Scene 会认为自己已经获得无障碍权限。
+安装并开启“伪装已有无障碍权限”后，Scene 会认为自己已经获得无障碍权限。
 
 但本软件只帮助 Scene 获取前台应用信息，不提供其他无障碍能力：
 
@@ -66,8 +50,10 @@ Scene 的调度/模式仍可通过前台包名工作，但依赖真实无障碍�
 ## 功能
 
 - 在 Scene 应用进程内读取前台包名；
-- 设置 Scene 内部前台状态 `a.au0.j`；
+- 设置 Scene 内部前台状态 `a.au0.j` / `a.u41.c.e`；
 - 触发 `APP_SWITCH` 事件；
+- 亮屏时复刻一次 `ACCESSIBILITY_SERVICE` 事件，让 Scene 按设置恢复悬浮窗；
+- 抑制 Scene 熄屏后的 `standby` 显示；
 - 不修改 Scene APK；
 - 不依赖无障碍窗口事件；
 - 无桌面图标；
@@ -75,39 +61,55 @@ Scene 的调度/模式仍可通过前台包名工作，但依赖真实无障碍�
 
 ## 输入约定
 
-模块读取以下文件中的当前前台包名：
+本软件读取 Scene 私有目录中的文件（由 SceneNS NoMount v3.1.18+ 的原生守护进程写入）：
 
 ```text
 /data/user/0/com.omarea.vtools/files/foreground
-/data/local/tmp/scenens_foreground
+/data/user/0/com.omarea.vtools/files/foreground_rev
+/data/user/0/com.omarea.vtools/files/scenens_screen_on
+/data/user/0/com.omarea.vtools/files/scenens_interval
+/data/user/0/com.omarea.vtools/files/scenens_fake_accessibility
 ```
 
-文件内容为一行包名，例如：
+文件内容为一行包名或数值，例如：
 
 ```text
 com.levelinfinite.sgameGlobal
 ```
 
-前台来源由外部生产者负责；本 LSPosed 模块只负责把包名注入 Scene。
+控制/状态文件不再写入 `/data/local/tmp`。旧版 `/data/local/tmp/scenens_*` 仅作为升级兼容的只读兜底；模块 v3.1.18 启动时会清理这些旧文件。
 
-## 设置界面
+前台来源由外部生产者（SceneNS NoMount 模块）负责；本 LSPosed 模块只负责把包名注入 Scene。
 
-安装后打开 **SceneNS 前台转接设置**：
+## 设置界面（v1.11.0，HyperOS / MIUI 设置风）
 
-- 输入框：设置每隔多少秒把当前前台包名发送给 Scene；
-- 默认：**0.5 秒**；
-- **恢复默认**：恢复 0.5 秒并保存；
-- **保存**：校验 0.1–3600 秒并保存。
+安装后打开 **SceneNS 前台转接**：
 
-设置会写入 `/data/local/tmp/scenens_interval`，helper 直接读取该文件；保存时需要 root 授权。
+- 跟随系统深色/浅色模式，卡片列表风格；
+- **状态卡片**：
+  - 依赖模块连接状态（已连接 / 未检测到依赖模块）；
+  - 当前前台包名、Scene 进程是否运行、无障碍伪装开关、当前采样间隔；
+  - 未连接时显示橙色警告并提示安装 SceneNS NoMount v3.1.18+；
+- **前台采样**：
+  - 预设芯片：0.2 / 0.5 / 1 / 2 秒；
+  - 自定义间隔弹窗（0.1–3600 秒）；
+  - 恢复默认（0.5 秒）；
+  - 选择后立即保存，由模块同步给 Scene；
+- **无障碍**：伪装已有无障碍权限开关；切换后弹窗提示需要重启 Scene；
+- **Scene 控制**：重启 Scene 按钮（需要 root；带进度与结果提示）；
+- **能力范围声明**：明确列出提供/不提供的能力；
+- **依赖与关于**：模块仓库、本软件仓库链接与必需依赖声明；
+- 设置写入本应用内部 SharedPreferences（同步 `commit()`），**不需要 root**。
 
 ## 安装
 
-1. 安装 LSPosed；
-2. 安装 `SceneForegroundRelay.apk`；
-3. 在 LSPosed 中启用 **SceneNS 前台转接**；
-4. 作用域勾选 **Scene**（`com.omarea.vtools`）；
-5. 重启设备，或强制停止 Scene 后重新打开。
+1. 安装 **NoMount v2.3.1+**；
+2. 刷入 **SceneNS NoMount v3.1.18+** 模块（`SceneNS-v3.1.18.zip`）；
+3. 安装 `SceneForegroundRelay.apk`（v1.11.0+）；
+4. 在 LSPosed 中启用 **SceneNS 前台转接**；
+5. 作用域勾选 **Scene**（`com.omarea.vtools`）；
+6. 重启设备，或强制停止 Scene 后重新打开；
+7. 打开设置页确认状态卡片显示“依赖模块已连接”。
 
 ## 前台校验
 
@@ -124,7 +126,7 @@ com.example.app
 helper 在 Scene 进程内 hook：
 
 - `AccessibilityManager.isEnabled()` -> true；
-- `getEnabledAccessibilityServiceList()` -> 补入 Scene 自己的 `AccessibilitySceneMode`；
+- `getEnabledAccessibilityServiceList()` -> 在真实服务列表后追加 Scene 自己的 `AccessibilitySceneMode`；
 - `Settings.Secure.getString("enabled_accessibility_services")` -> 补入 Scene 服务；
 - `Settings.Secure.getInt("accessibility_enabled")` -> 1。
 
@@ -174,8 +176,9 @@ helper 不 hook `NotificationManager.notify`，不增加、不移除、不过滤
 
 - 不输出 `SceneNS` 前台注入日志；
 - 只在包名变化时注入；
-- helper 不执行 `dumpsys`，只读取本地前台文件；
-- 间隔配置只在保存时调用一次 `su`；
+- helper 不执行 `dumpsys`，只读取 Scene 私有文件；
+- 模块侧前台采集已改为原生 Binder 守护进程（无 shell 脚本、无 dumpsys 子进程），详见 SceneNS NoMount v3.1.18；
+- 控制/状态文件不再写入 `/data/local/tmp`；
 - helper 包名仍会出现在 PackageManager 中，完全无 APK 需要后续 Zygisk native 方案；
 - 无障碍伪装只在 Scene 进程内生效，系统设置仍然是真实的。
 
@@ -194,6 +197,8 @@ helper 不 hook `NotificationManager.notify`，不增加、不移除、不过滤
   a.u41
   a.ye0
   a.ff0
+  a.yq
+  a.sm
   ```
 - 延迟到 Scene 上下文初始化后注入；
 - 注入和事件分发切到主线程；
@@ -201,6 +206,7 @@ helper 不 hook `NotificationManager.notify`，不增加、不移除、不过滤
 
 ## 版本
 
+- v1.11.0：设置页按 HyperOS / MIUI 风格重写（状态卡、预设芯片、自定义弹窗、重启进度、能力声明、依赖链接）；状态卡显示模块依赖连接状态；前台/亮屏/间隔配置改为读取 Scene 私有目录文件（兼容旧版 `/data/local/tmp` 兜底）；Manifest 描述明确声明必须依赖 SceneNS NoMount 模块。
 - v1.10.5：亮屏后不再进入/显示 `standby/软件名`；`a.yq.e` 用当前前台应用替代 standby，`a.sm.g` 通知标题兜底替换 standby；覆盖安装后只 force-stop Scene 即可生效。
 - v1.10.4：亮屏/进程首次启动才触发悬浮窗恢复；恢复受控 addView 回退，修复频繁前台切换时卡 standby/桌面与悬浮窗打不开。
 - v1.10.3：移除通知过滤与 `addView` 异常吞没；通过 `a.ff0.o` 让 Scene 按设置恢复悬浮窗；保留真实无障碍服务列表。
@@ -245,7 +251,7 @@ cd relay
 - `aapt2`
 - `python3`
 - `apksigner`
-- libxposed API 101 AAR
+- libxposed API 101 AAR（`libxposed-api-101.0.0.aar`）
 
 构建脚本使用 `pack_aligned.py` 打包：`resources.arsc` 保持 `ZIP_STORED` 并按 4 字节边界对齐，避免 Android 11+ 安装时报：
 
@@ -271,18 +277,19 @@ relay/SceneForegroundRelay.apk
 ```sh
 pm list packages | grep com.scenens.foreground
 cat /data/user/0/com.omarea.vtools/files/foreground
-logcat -s LSPosedFramework | grep SceneNS
+cat /data/user/0/com.scenens.foreground/files/relay_status
 ```
 
 应看到：
+- `relay_status` 的 `ts=` 为近 15 秒内时间戳、`scene=1`；
+- `foreground` 为当前前台包名；
+- 设置页状态卡片显示“依赖模块已连接”。
 
-```text
-relay ready
-foreground=<当前前台包名>
-```
+注意：本版本不再向 `/data/local/tmp` 写入运行时文件。
 
 ## 限制
 
+- **必须依赖 SceneNS NoMount v3.1.18+ 模块，否则无法工作**；
 - 依赖 LSPosed；
 - Scene 版本更新后混淆类名可能变化；
 - 需要外部生产者写入前台包名；

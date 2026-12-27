@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.11.0
+
+- 设置页按 HyperOS / MIUI 设置风重写：跟随系统深色/浅色、圆角卡片、状态卡片、0.2/0.5/1/2 秒预设芯片、自定义间隔弹窗、恢复默认、重启进度与结果反馈；
+- 状态卡片显示依赖模块连接状态、当前前台、Scene 进程、无障碍伪装、采样间隔；未连接时给出橙色依赖警告；
+- 前台/亮屏/间隔/伪装配置统一从 Scene 私有目录读取（`/data/user/0/com.omarea.vtools/files/scenens_*`），仅保留旧 `/data/local/tmp/scenens_*` 只读兜底；
+- 新增“依赖与关于”卡片与必需依赖说明；`xposeddescription` 明确声明必须依赖 SceneNS NoMount 模块，否则无法工作；
+- 需要配合 SceneNS NoMount v3.1.18+（原生 Binder 前台守护进程）；
+- 设置保存仍使用应用内部 SharedPreferences，无需 root；重启 Scene 按钮需要 root。
+
+
 ## v1.10.5
 
 - Hook Scene 的 `a.yq.e(...)`：当 Scene 试图切到 `standby` 时，如果模块已有有效前台包名，直接按该应用更新应用/模式，不再进入 standby；

@@ -1,22 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.scenens.foreground"
-    android:versionCode="36"
-    android:versionName="1.10.5">
+    android:versionCode="37"
+    android:versionName="1.11.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <application
         android:label="SceneNS 前台转接"
         android:allowBackup="false"
         android:hasCode="true">
         <meta-data android:name="xposedmodule" android:value="true" />
-        <meta-data android:name="xposeddescription" android:value="SceneNS 前台信息转接：把模块检测到的前台包名送给 Scene" />
+        <meta-data android:name="xposeddescription" android:value="SceneNS 前台信息转接：把 SceneNS NoMount 模块采集的前台包名送入 Scene；必须同时安装并启用 SceneNS NoMount 模块，否则无法工作" />
         <meta-data android:name="xposedminversion" android:value="93" />
         <meta-data android:name="xposedsharedprefs" android:value="true" />
 <activity
             android:name=".SettingsActivity"
             android:exported="true"
             android:label="SceneNS 前台转接设置"
-            android:theme="@android:style/Theme.DeviceDefault.DayNight">
+            android:theme="@android:style/Theme.DeviceDefault.DayNight"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

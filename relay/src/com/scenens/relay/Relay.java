@@ -24,13 +24,18 @@ import java.util.HashMap;
 
 public final class Relay extends XposedModule {
     private static final String SCENE = "com.omarea.vtools";
+    private static final String FILES_DIR = "/data/user/0/com.omarea.vtools/files";
     private static final String[] PATHS = {
-        "/data/user/0/com.omarea.vtools/files/foreground",
+        FILES_DIR + "/foreground",
         "/data/local/tmp/scenens_foreground"
     };
-    private static final String FOREGROUND_REV_FILE = "/data/user/0/com.omarea.vtools/files/foreground_rev";
-    private static final String SCREEN_ON_REV_FILE = "/data/local/tmp/scenens_screen_on";
-    private static final String FAKE_ACCESSIBILITY_FILE = "/data/local/tmp/scenens_fake_accessibility";
+    private static final String FOREGROUND_REV_FILE = FILES_DIR + "/foreground_rev";
+    private static final String SCREEN_ON_REV_FILE = FILES_DIR + "/scenens_screen_on";
+    private static final String INTERVAL_FILE = FILES_DIR + "/scenens_interval";
+    private static final String FAKE_ACCESSIBILITY_FILE = FILES_DIR + "/scenens_fake_accessibility";
+    private static final String LEGACY_SCREEN_ON_REV_FILE = "/data/local/tmp/scenens_screen_on";
+    private static final String LEGACY_FAKE_ACCESSIBILITY_FILE = "/data/local/tmp/scenens_fake_accessibility";
+    private static final String LEGACY_INTERVAL_FILE = "/data/local/tmp/scenens_interval";
     private static volatile boolean fakeAccessibilityEnabled = false;
 
     @Override
@@ -401,20 +406,8 @@ public final class Relay extends XposedModule {
     }
 
     private static boolean readFakeAccessibilityFlag() {
-        try {
-            File f = new File(FAKE_ACCESSIBILITY_FILE);
-            if (!f.isFile()) return false;
-            FileInputStream in = new FileInputStream(f);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[16];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            in.close();
-            String value = out.toString("UTF-8").trim();
-            return "1".equals(value) || "true".equalsIgnoreCase(value);
-        } catch (Throwable ignored) {
-        }
-        return false;
+        String value = readFirstString(FAKE_ACCESSIBILITY_FILE, LEGACY_FAKE_ACCESSIBILITY_FILE);
+        return value != null && ("1".equals(value) || "true".equalsIgnoreCase(value));
     }
 
     private static long readForegroundGeneration() {
@@ -422,7 +415,9 @@ public final class Relay extends XposedModule {
     }
 
     private static long readScreenOnGeneration() {
-        return readLongFile(SCREEN_ON_REV_FILE);
+        long value = readLongFile(SCREEN_ON_REV_FILE);
+        if (value == 0L) value = readLongFile(LEGACY_SCREEN_ON_REV_FILE);
+        return value;
     }
 
     private static long readLongFile(String path) {
@@ -448,32 +443,32 @@ public final class Relay extends XposedModule {
     }
 
     private float readIntervalFile() {
+        float value = readFloatFile(INTERVAL_FILE);
+        if (value < 0f) value = readFloatFile(LEGACY_INTERVAL_FILE);
+        return value;
+    }
+
+    private static float readFloatFile(String path) {
+        String text = readFirstString(path);
+        if (text == null) return -1f;
         try {
-            File f = new File("/data/local/tmp/scenens_interval");
-            if (!f.isFile()) return -1f;
-            FileInputStream in = new FileInputStream(f);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[64];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            in.close();
-            float value = Float.parseFloat(out.toString("UTF-8").trim());
+            float value = Float.parseFloat(text);
             if (value < 0.1f) value = 0.1f;
             if (value > 3600f) value = 3600f;
             return value;
         } catch (Throwable ignored) {
+            return -1f;
         }
-        return -1f;
     }
 
-    private static String readFirst() {
-        for (String path : PATHS) {
+    private static String readFirstString(String... paths) {
+        for (String path : paths) {
             try {
                 File f = new File(path);
                 if (!f.isFile()) continue;
                 FileInputStream in = new FileInputStream(f);
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buf = new byte[256];
+                byte[] buf = new byte[512];
                 int n;
                 while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                 in.close();
@@ -483,5 +478,9 @@ public final class Relay extends XposedModule {
             }
         }
         return null;
+    }
+
+    private static String readFirst() {
+        return readFirstString(PATHS);
     }
 }
