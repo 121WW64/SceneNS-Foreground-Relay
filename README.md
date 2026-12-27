@@ -98,6 +98,9 @@ com.levelinfinite.sgameGlobal
 - **无障碍**：伪装已有无障碍权限开关；切换后弹窗提示需要重启 Scene；
 - **Scene 控制**：重启 Scene 按钮（需要 root；带进度与结果提示）；
 - **能力范围声明**：明确列出提供/不提供的能力；
+- **维护**：
+  - 重启模块守护进程（需要 root，重启 scene-fg 前台采集）；
+  - 诊断信息（查看并复制版本/依赖/前台/心跳信息，只在应用内显示，不写文件）；
 - **依赖与关于**：模块仓库、本软件仓库链接与必需依赖声明；
 - 设置写入本应用内部 SharedPreferences（同步 `commit()`），**不需要 root**。
 
@@ -178,7 +181,7 @@ helper 不 hook `NotificationManager.notify`，不增加、不移除、不过滤
 - 只在包名变化时注入；
 - helper 不执行 `dumpsys`，只读取 Scene 私有文件；
 - 模块侧前台采集已改为原生 Binder 守护进程（无 shell 脚本、无 dumpsys 子进程），详见 SceneNS NoMount v3.1.18；
-- 控制/状态文件不再写入 `/data/local/tmp`；
+- 控制/状态文件不再写入 `/data/local/tmp`；状态心跳保存在本应用私有目录 `files/relay_status`，Scene 侧状态保存在 Scene 私有目录；
 - helper 包名仍会出现在 PackageManager 中，完全无 APK 需要后续 Zygisk native 方案；
 - 无障碍伪装只在 Scene 进程内生效，系统设置仍然是真实的。
 

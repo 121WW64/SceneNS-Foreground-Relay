@@ -6,6 +6,7 @@
 - 状态卡片显示依赖模块连接状态、当前前台、Scene 进程、无障碍伪装、采样间隔；未连接时给出橙色依赖警告；
 - 前台/亮屏/间隔/伪装配置统一从 Scene 私有目录读取（`/data/user/0/com.omarea.vtools/files/scenens_*`），仅保留旧 `/data/local/tmp/scenens_*` 只读兜底；
 - 新增“依赖与关于”卡片与必需依赖说明；`xposeddescription` 明确声明必须依赖 SceneNS NoMount 模块，否则无法工作；
+- 新增“维护”卡片：重启模块守护进程（root）、诊断信息（应用内查看/复制，不写文件）；
 - 需要配合 SceneNS NoMount v3.1.18+（原生 Binder 前台守护进程）；
 - 设置保存仍使用应用内部 SharedPreferences，无需 root；重启 Scene 按钮需要 root。
 

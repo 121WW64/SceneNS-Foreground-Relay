@@ -2,6 +2,9 @@ package com.scenens.foreground;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Color;
@@ -31,6 +34,7 @@ import android.widget.Toast;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.Date;
 import java.util.Locale;
 
 public final class SettingsActivity extends Activity {
@@ -64,6 +68,12 @@ public final class SettingsActivity extends Activity {
     private ProgressBar restartProgress;
     private boolean restarting = false;
     private Boolean lastConnected = null;
+
+    private LinearLayout daemonRow;
+    private TextView daemonSubtitle;
+    private TextView daemonArrow;
+    private ProgressBar daemonProgress;
+    private boolean daemonRestarting = false;
 
     private final Runnable refreshRunnable = new Runnable() {
         @Override public void run() {
@@ -157,6 +167,10 @@ public final class SettingsActivity extends Activity {
         /* Scene control */
         root.addView(ui.sectionTitle("Scene 控制"));
         buildSceneCard(root);
+
+        /* Maintenance */
+        root.addView(ui.sectionTitle("维护"));
+        buildMaintenanceCard(root);
 
         /* Capability */
         root.addView(ui.sectionTitle("能力范围声明"));
@@ -359,6 +373,176 @@ public final class SettingsActivity extends Activity {
         });
         card.addView(restartRow);
         root.addView(card, ui.matchWrap(0));
+    }
+
+    private void buildMaintenanceCard(LinearLayout root) {
+        LinearLayout card = ui.card();
+
+        daemonRow = ui.horizontal();
+        daemonRow.setPadding(ui.dp(18f), ui.dp(12f), ui.dp(18f), ui.dp(12f));
+        daemonRow.setMinimumHeight(ui.dp(56f));
+        daemonRow.setClickable(true);
+        daemonRow.setBackground(ui.rippleOnly());
+        LinearLayout col = ui.vertical();
+        col.addView(ui.text("重启模块守护进程", 16f, ui.textPrimary, false));
+        daemonSubtitle = ui.text("重启 scene-fg 前台采集（需要 root 授权）",
+                12.5f, ui.textSecondary, false);
+        daemonSubtitle.setPadding(0, ui.dp(2f), 0, 0);
+        col.addView(daemonSubtitle);
+        daemonRow.addView(col, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        FrameLayout rightBox = new FrameLayout(this);
+        daemonArrow = ui.text("›", 22f, ui.textTertiary, false);
+        daemonArrow.setGravity(Gravity.CENTER);
+        rightBox.addView(daemonArrow, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER));
+        daemonProgress = new ProgressBar(this);
+        daemonProgress.setIndeterminate(true);
+        daemonProgress.setVisibility(View.GONE);
+        rightBox.addView(daemonProgress, new FrameLayout.LayoutParams(
+                ui.dp(20f), ui.dp(20f), Gravity.CENTER));
+        daemonRow.addView(rightBox, new LinearLayout.LayoutParams(ui.dp(28f), ui.dp(28f)));
+        daemonRow.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startRestartDaemon();
+            }
+        });
+        card.addView(daemonRow);
+        card.addView(insetDivider());
+
+        LinearLayout diagRow = clickableRow("诊断信息",
+                "查看版本、依赖状态与文件（只在应用内显示，不写文件）",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        showDiagnostics();
+                    }
+                });
+        card.addView(diagRow);
+
+        root.addView(card, ui.matchWrap(0));
+    }
+
+    private LinearLayout clickableRow(String title, String subtitle, View.OnClickListener listener) {
+        LinearLayout row = ui.horizontal();
+        row.setPadding(ui.dp(18f), ui.dp(12f), ui.dp(18f), ui.dp(12f));
+        row.setMinimumHeight(ui.dp(56f));
+        row.setClickable(true);
+        row.setBackground(ui.rippleOnly());
+        LinearLayout col = ui.vertical();
+        col.addView(ui.text(title, 16f, ui.textPrimary, false));
+        TextView sub = ui.text(subtitle, 12.5f, ui.textSecondary, false);
+        sub.setPadding(0, ui.dp(2f), 0, 0);
+        col.addView(sub);
+        row.addView(col, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(ui.text("›", 22f, ui.textTertiary, false));
+        row.setOnClickListener(listener);
+        return row;
+    }
+
+    private void startRestartDaemon() {
+        if (daemonRestarting) return;
+        daemonRestarting = true;
+        setDaemonBusy(true);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String id = runRoot("id");
+                final String message;
+                if (id == null || !id.contains("uid=0")) {
+                    message = "软件未获得 root 授权，重启模块守护进程未执行";
+                } else {
+                    ModuleStatus status = ModuleStatus.read(getFilesDir());
+                    String data = safeDataDir(status.dataDir);
+                    String command =
+                            "BIN=$(ls /data/adb/modules/scene_ns/bin/scene-fg /data/adb/modules/*/scene/bin/scene-fg 2>/dev/null | head -1); "
+                            + "DATA=" + data + "; "
+                            + "PID=$(cat \"$DATA/scene_fg.pid\" 2>/dev/null); "
+                            + "[ -n \"$PID\" ] && kill -9 \"$PID\" 2>/dev/null; sleep 1; "
+                            + "[ -x \"$BIN\" ] || { echo NOBIN; exit 0; }; "
+                            + "/bin/setsid \"$BIN\" --data \"$DATA\" >/dev/null 2>&1 & "
+                            + "sleep 1; echo OK";
+                    String result = runRoot(command);
+                    if (result == null) {
+                        message = "重启模块守护进程失败";
+                    } else if (result.contains("NOBIN")) {
+                        message = "未找到模块守护进程，请确认 SceneNS NoMount 模块已安装";
+                    } else if (result.contains("OK")) {
+                        message = "模块守护进程已重启";
+                    } else {
+                        message = "重启模块守护进程失败";
+                    }
+                }
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        daemonRestarting = false;
+                        setDaemonBusy(false);
+                        toast(message);
+                        handler.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                lastConnected = null;
+                                refreshStatus();
+                            }
+                        }, 1500L);
+                    }
+                });
+            }
+        }, "SceneDaemonRestart").start();
+    }
+
+    private void setDaemonBusy(boolean busy) {
+        if (daemonArrow != null) daemonArrow.setVisibility(busy ? View.GONE : View.VISIBLE);
+        if (daemonProgress != null) daemonProgress.setVisibility(busy ? View.VISIBLE : View.GONE);
+        if (daemonRow != null) daemonRow.setEnabled(!busy);
+        if (daemonSubtitle != null) {
+            daemonSubtitle.setText(busy
+                    ? "正在重启模块守护进程…"
+                    : "重启 scene-fg 前台采集（需要 root 授权）");
+        }
+    }
+
+    private String safeDataDir(String data) {
+        if (data == null || data.length() == 0) return "/data/adb/systemrw";
+        if (!data.matches("[A-Za-z0-9_./-]+")) return "/data/adb/systemrw";
+        return data;
+    }
+
+    private void showDiagnostics() {
+        ModuleStatus st = ModuleStatus.read(getFilesDir());
+        StringBuilder sb = new StringBuilder();
+        sb.append("SceneNS Foreground Relay v").append(versionName()).append('\n');
+        sb.append("依赖模块：SceneNS NoMount");
+        if (st.moduleVersion != null) sb.append(" v").append(st.moduleVersion);
+        sb.append('\n');
+        sb.append("模块状态：").append(st.connected ? "已连接" : "未连接 / 心跳超时").append('\n');
+        sb.append("当前前台：").append(st.foreground != null ? st.foreground : "—").append('\n');
+        sb.append("Scene 进程：").append(st.sceneAlive ? "运行中" : "未运行 / 未知").append('\n');
+        sb.append("采样间隔：").append(formatSeconds(store.getInterval())).append('\n');
+        sb.append("无障碍伪装：").append(store.isFakeAccessibilityEnabled() ? "已开启" : "已关闭").append('\n');
+        sb.append("心跳时间：").append(st.timestamp > 0L
+                ? new Date(st.timestamp).toString() : "—").append('\n');
+        sb.append("模块数据目录：").append(st.dataDir != null ? st.dataDir : "—").append('\n');
+        sb.append("运行时状态：仅保存在本应用与 Scene 私有目录，不写入 /data/local/tmp。");
+        final String text = sb.toString();
+        new AlertDialog.Builder(this)
+                .setTitle("诊断信息")
+                .setMessage(text)
+                .setNegativeButton("关闭", null)
+                .setPositiveButton("复制", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        try {
+                            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                            if (cm != null) {
+                                cm.setPrimaryClip(ClipData.newPlainText("SceneNS 诊断", text));
+                                toast("已复制诊断信息");
+                            }
+                        } catch (Throwable ignored) {
+                            toast("复制失败");
+                        }
+                    }
+                })
+                .show();
     }
 
     private void buildCapabilityCard(LinearLayout root) {
@@ -614,7 +798,9 @@ public final class SettingsActivity extends Activity {
         if (status.connected) {
             statusTitle.setText("依赖模块已连接");
             statusTitle.setTextColor(ui.textPrimary);
-            statusSubtitle.setText("SceneNS NoMount 正在提供前台与亮屏信息（点按查看模块）。");
+            statusSubtitle.setText(status.moduleVersion != null
+                    ? "SceneNS NoMount v" + status.moduleVersion + " 正在提供前台与亮屏信息（点按查看模块）。"
+                    : "SceneNS NoMount 正在提供前台与亮屏信息（点按查看模块）。");
             statusSubtitle.setTextColor(ui.textSecondary);
             statusForeground.setText(status.foreground != null ? status.foreground : "—");
             statusScene.setText(status.sceneAlive ? "运行中" : "未运行");
